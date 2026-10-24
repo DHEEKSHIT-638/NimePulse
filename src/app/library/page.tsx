@@ -20,7 +20,9 @@ import {
   CheckCircle2,
   Tv,
   Clock,
-  Sparkles
+  Sparkles,
+  Radio,
+  Layers
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -116,7 +118,7 @@ export default function LibraryPage() {
   });
 
   const tabs: { label: string; value: UserTrackingStatus | 'ALL'; count: number }[] = [
-    { label: 'All', value: 'ALL', count: totalTracked },
+    { label: 'All Series', value: 'ALL', count: totalTracked },
     { label: 'Watching', value: 'WATCHING', count: watchingCount },
     { label: 'Completed', value: 'COMPLETED', count: completedCount },
     { label: 'Planning', value: 'PLANNING', count: library.filter((r) => r.status === 'PLANNING').length },
@@ -125,67 +127,70 @@ export default function LibraryPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Page Title & Backup Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-border pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-            <Bookmark className="w-6 h-6 text-indigo-400" />
-            Personal Anime Library
+          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono-numbers uppercase tracking-widest mb-1">
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>私設書斎 • PERSONAL INTELLIGENCE REPOSITORY</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-syne font-extrabold tracking-tight text-white flex items-center gap-3">
+            <span>Personal Anime Archives</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Track your watching progress, ratings, and upcoming broadcast countdowns.
+          <p className="text-xs sm:text-sm text-slate-400 mt-1 font-space">
+            Track your watching progress, personal ratings, and live broadcast countdowns with local persistence.
           </p>
         </div>
 
         <button
           onClick={() => setIsBackupModalOpen(true)}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-200 text-xs font-medium transition-colors cursor-pointer self-start sm:self-auto"
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-all cursor-pointer self-start sm:self-auto shadow-sm"
         >
           <Download className="w-4 h-4 text-cyan-400" />
-          <span>Backup & Restore (JSON)</span>
+          <span>Export / Import Backup</span>
         </button>
       </div>
 
-      {/* Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-2xl glass-panel border border-surface-border flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-950/60 border border-indigo-800/50 flex items-center justify-center text-indigo-400">
+      {/* Holographic Telemetry Metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-inner">
             <Tv className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium">Total Tracked</div>
-            <div className="text-lg font-bold text-slate-100 font-mono-numbers">{totalTracked}</div>
+            <div className="text-[11px] text-slate-400 font-space uppercase tracking-wider">Total Tracked</div>
+            <div className="text-xl sm:text-2xl font-bold text-white font-mono-numbers">{totalTracked}</div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl glass-panel border border-surface-border flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-cyan-950/60 border border-cyan-800/50 flex items-center justify-center text-cyan-400">
-            <Clock className="w-5 h-5" />
+        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shadow-inner">
+            <Radio className="w-5 h-5 animate-pulse" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium">Watching</div>
-            <div className="text-lg font-bold text-cyan-300 font-mono-numbers">{watchingCount}</div>
+            <div className="text-[11px] text-slate-400 font-space uppercase tracking-wider">Airing / Watching</div>
+            <div className="text-xl sm:text-2xl font-bold text-cyan-300 font-mono-numbers text-glow-cyan">{watchingCount}</div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl glass-panel border border-surface-border flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-950/60 border border-emerald-800/50 flex items-center justify-center text-emerald-400">
+        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-inner">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium">Completed</div>
-            <div className="text-lg font-bold text-emerald-300 font-mono-numbers">{completedCount}</div>
+            <div className="text-[11px] text-slate-400 font-space uppercase tracking-wider">Completed</div>
+            <div className="text-xl sm:text-2xl font-bold text-emerald-300 font-mono-numbers">{completedCount}</div>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl glass-panel border border-surface-border flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-800/50 flex items-center justify-center text-purple-400">
+        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 shadow-inner">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium">Episodes Seen</div>
-            <div className="text-lg font-bold text-purple-300 font-mono-numbers">
+            <div className="text-[11px] text-slate-400 font-space uppercase tracking-wider">Episodes Logged</div>
+            <div className="text-xl sm:text-2xl font-bold text-purple-300 font-mono-numbers">
               {totalEpisodesWatched}
             </div>
           </div>
@@ -193,21 +198,22 @@ export default function LibraryPage() {
       </div>
 
       {/* Tabs and Controls */}
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {tabs.map((tab) => (
             <button
               key={tab.value}
               onClick={() => setActiveTab(tab.value)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer border ${
+              className={clsx(
+                'px-3.5 py-2 rounded-xl text-xs font-space font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-2 cursor-pointer border',
                 activeTab === tab.value
-                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                  : 'bg-surface-elevated text-slate-400 border-surface-border hover:text-slate-200'
-              }`}
+                  ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white border-transparent shadow-md shadow-indigo-600/30'
+                  : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:text-slate-200 hover:bg-white/[0.06]'
+              )}
             >
               <span>{tab.label}</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-900/60 font-mono-numbers">
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40 font-mono-numbers">
                 {tab.count}
               </span>
             </button>
@@ -215,30 +221,30 @@ export default function LibraryPage() {
         </div>
 
         {/* Search & Sort Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-surface-elevated/40 p-3 rounded-2xl border border-surface-border">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white/[0.02] p-3 rounded-2xl border border-white/[0.08]">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Filter library anime..."
-              className="w-full bg-surface border border-surface-border pl-9 pr-3 py-1.5 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              placeholder="Filter library by title or romaji..."
+              className="w-full bg-black/40 border border-white/10 pl-10 pr-3 py-1.5 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-space"
             />
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-slate-400">
-            <ArrowUpDown className="w-3.5 h-3.5" />
-            <span>Sort by:</span>
+          <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-slate-400 font-space">
+            <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Sort By:</span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-surface border border-surface-border px-2.5 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="bg-black/40 border border-white/10 px-3 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer font-space"
             >
-              <option value="nextAiring">Next Airing Date</option>
-              <option value="title">Anime Title</option>
-              <option value="progress">Watch Progress</option>
-              <option value="score">Personal Rating</option>
+              <option value="nextAiring" className="bg-[#0B0E17]">Next Broadcast Date</option>
+              <option value="title" className="bg-[#0B0E17]">Anime Title</option>
+              <option value="progress" className="bg-[#0B0E17]">Watch Progress %</option>
+              <option value="score" className="bg-[#0B0E17]">Personal Rating</option>
             </select>
           </div>
         </div>
@@ -250,20 +256,25 @@ export default function LibraryPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="glass-panel rounded-2xl p-4 h-24 animate-pulse bg-slate-900/50"
+              className="glass-panel rounded-2xl p-4 h-28 animate-pulse bg-white/[0.02] border-white/[0.06]"
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-20 glass-panel rounded-2xl border border-surface-border">
-          <Bookmark className="w-10 h-10 text-indigo-400/40 mx-auto mb-3" />
-          <h3 className="text-base font-semibold text-slate-200">No tracked anime in this view</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            Search for an anime using the top search bar (⌘K) and click "Track" to start monitoring its release schedule.
-          </p>
+        <div className="text-center py-20 glass-panel rounded-3xl border border-white/[0.08] relative overflow-hidden shadow-2xl">
+          <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">空</span>
+          <div className="relative z-10 space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mx-auto text-cyan-400">
+              <Bookmark className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-space font-bold text-slate-100">No Tracked Anime in This Filter</h3>
+            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+              Search for an anime using the top search bar (⌘K) or browse the Release Schedule to track series.
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filtered.map((record) => {
             const anime = record.anime;
             if (!anime) return null;
@@ -271,35 +282,43 @@ export default function LibraryPage() {
             return (
               <div
                 key={record.animeId}
-                className="glass-panel rounded-2xl p-3.5 sm:p-4 border-surface-border hover:border-indigo-500/40 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                className="holographic-card rounded-2xl p-4 border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-all duration-300"
               >
                 {/* Poster & Title Details */}
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  <Link href={`/anime/${anime.id}`} className="shrink-0 group">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <Link href={`/anime/${anime.id}`} className="shrink-0 relative overflow-hidden rounded-xl group/poster">
                     <img
                       src={anime.coverImage.large}
                       alt={anime.canonicalTitle}
-                      className="w-14 h-20 sm:w-16 sm:h-22 object-cover rounded-xl border border-surface-border shadow group-hover:scale-105 transition-transform"
+                      className="w-14 h-20 sm:w-16 sm:h-24 object-cover rounded-xl border border-white/10 shadow-lg group-hover/poster:scale-108 transition-transform duration-500"
+                      loading="lazy"
                     />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover/poster:opacity-100 transition-opacity" />
                   </Link>
 
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Badge variant="indigo" size="sm">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/70 text-indigo-300 border border-indigo-700/50">
                         {record.status}
-                      </Badge>
-                      <Badge
-                        variant={anime.status === 'RELEASING' ? 'cyan' : 'slate'}
-                        size="sm"
-                        pulse={anime.status === 'RELEASING'}
+                      </span>
+                      <span
+                        className={clsx(
+                          'px-2 py-0.5 rounded-md text-[10px] font-space font-semibold flex items-center gap-1',
+                          anime.status === 'RELEASING'
+                            ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-700/50'
+                            : 'bg-white/[0.04] text-slate-300 border border-white/10'
+                        )}
                       >
+                        {anime.status === 'RELEASING' && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                        )}
                         {anime.status}
-                      </Badge>
+                      </span>
                       <CertaintyPill certainty={anime.episodeCountCertainty} />
                     </div>
 
                     <Link href={`/anime/${anime.id}`} className="block">
-                      <h3 className="font-semibold text-sm sm:text-base text-slate-100 hover:text-indigo-300 transition-colors truncate">
+                      <h3 className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors truncate">
                         {anime.canonicalTitle}
                       </h3>
                     </Link>
@@ -316,27 +335,28 @@ export default function LibraryPage() {
                 </div>
 
                 {/* Right Column: Next Episode Countdown & Quick Action */}
-                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-surface-border/60">
+                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-white/[0.06]">
                   {/* Next episode info */}
                   {anime.nextEpisode?.airingAtUnix ? (
                     <div className="flex flex-col items-start sm:items-end">
-                      <span className="text-[10px] text-slate-400 font-mono-numbers">
+                      <span className="text-[10px] text-slate-400 font-mono-numbers flex items-center gap-1">
+                        <Radio className="w-2.5 h-2.5 text-cyan-400 animate-pulse" />
                         Ep {anime.nextEpisode.episodeNumber} Broadcast
                       </span>
-                      <CountdownClock airingAtUnix={anime.nextEpisode.airingAtUnix} size="sm" />
+                      <CountdownClock airingAtUnix={anime.nextEpisode.airingAtUnix} size="sm" className="bg-black/60 border-white/10" />
                     </div>
                   ) : (
                     <div className="text-right hidden sm:block">
-                      <span className="text-xs text-slate-400">
-                        {anime.status === 'FINISHED' ? 'Series Concluded' : 'No Airing Date'}
+                      <span className="text-xs text-slate-400 font-space">
+                        {anime.status === 'FINISHED' ? 'Series Concluded' : 'No Next Airing Date'}
                       </span>
                     </div>
                   )}
 
                   {/* Rating Badge if scored */}
                   {record.userScore && (
-                    <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-950/50 border border-amber-800/50 text-amber-300 text-xs font-bold font-mono-numbers">
-                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-950/60 border border-amber-600/40 text-amber-300 text-xs font-bold font-mono-numbers">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                       <span>{record.userScore}</span>
                     </div>
                   )}
@@ -345,10 +365,10 @@ export default function LibraryPage() {
                   <button
                     onClick={(e) => handleQuickIncrement(record, e)}
                     title="Mark next episode as watched"
-                    className="px-2.5 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-200 text-xs font-bold font-mono-numbers flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-gradient-to-r hover:from-indigo-600 hover:to-cyan-600 text-white border border-white/10 hover:border-transparent text-xs font-bold font-mono-numbers flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-sm"
                   >
                     <Plus className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>1 Ep</span>
+                    <span>+1 Ep</span>
                   </button>
 
                   {/* Edit Record Button */}
@@ -358,7 +378,7 @@ export default function LibraryPage() {
                       setIsEditModalOpen(true);
                     }}
                     title="Edit tracking status, score, or notes"
-                    className="p-2 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
+                    className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-400 hover:text-white transition-all cursor-pointer"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>

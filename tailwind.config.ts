@@ -10,13 +10,13 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: '#08090D',
+        background: '#050608',
         surface: {
-          DEFAULT: '#0F121C',
-          elevated: '#171B2A',
-          highlight: '#20263A',
-          border: '#1F263B',
-          borderSubtle: '#161B29'
+          DEFAULT: '#0B0E17',
+          elevated: '#121726',
+          highlight: '#1A2136',
+          border: '#1E263D',
+          borderSubtle: '#141A2B'
         },
         brand: {
           indigo: '#6366F1',
@@ -24,21 +24,44 @@ const config: Config = {
           cyan: '#06B6D4',
           emerald: '#10B981',
           amber: '#F59E0B',
-          rose: '#F43F5E'
+          rose: '#F43F5E',
+          sky: '#38BDF8'
         }
       },
       fontFamily: {
+        syne: ['Syne', 'sans-serif'],
+        space: ['Space Grotesk', 'sans-serif'],
         sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace']
       },
       animation: {
         'pulse-subtle': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'glow': 'glow 2s ease-in-out infinite alternate',
+        'glow': 'glow 3s ease-in-out infinite alternate',
+        'shimmer': 'shimmer 2.5s linear infinite',
+        'radar-sweep': 'radarSweep 4s linear infinite',
+        'frequency-wave': 'frequencyWave 1.2s ease-in-out infinite alternate',
+        'float-slow': 'float 6s ease-in-out infinite',
       },
       keyframes: {
         glow: {
-          '0%': { boxShadow: '0 0 10px rgba(99, 102, 241, 0.3)' },
-          '100%': { boxShadow: '0 0 25px rgba(6, 182, 212, 0.5)' }
+          '0%': { boxShadow: '0 0 15px rgba(99, 102, 241, 0.25), inset 0 0 15px rgba(99, 102, 241, 0.1)' },
+          '100%': { boxShadow: '0 0 30px rgba(6, 182, 212, 0.4), inset 0 0 20px rgba(6, 182, 212, 0.15)' }
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' }
+        },
+        radarSweep: {
+          '0%': { transform: 'rotate(0deg)' },
+          '100%': { transform: 'rotate(360deg)' }
+        },
+        frequencyWave: {
+          '0%': { height: '20%' },
+          '100%': { height: '100%' }
+        },
+        float: {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-6px)' }
         }
       }
     },

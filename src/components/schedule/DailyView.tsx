@@ -1,12 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { DayScheduleGroup, ScheduleEvent } from '@/lib/types/schedule';
+import { DayScheduleGroup } from '@/lib/types/schedule';
 import { CountdownClock } from '../ui/CountdownClock';
 import { CertaintyPill } from '../ui/CertaintyPill';
 import { Badge } from '../ui/Badge';
-import { Calendar, Clock, Bookmark, Check, Plus, Tv, Film } from 'lucide-react';
+import { Calendar, Clock, Bookmark, Check, Plus, Tv, Film, Sparkles, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 
 interface DailyViewProps {
@@ -15,139 +15,219 @@ interface DailyViewProps {
 }
 
 export function DailyView({ days, onTrackToggle }: DailyViewProps) {
+  const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
+
   if (days.length === 0) {
     return (
-      <div className="glass-panel rounded-2xl p-12 text-center border-surface-border">
-        <Calendar className="w-10 h-10 text-indigo-400/50 mx-auto mb-3" />
-        <h3 className="text-base font-semibold text-slate-200">No scheduled releases found</h3>
-        <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-          Try turning off "My Watchlist Only" to see all broadcasting anime, or check another time period.
-        </p>
+      <div className="glass-panel rounded-3xl p-14 text-center border-white/[0.08] shadow-2xl relative overflow-hidden">
+        <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">無</span>
+        <div className="relative z-10 space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mx-auto text-cyan-400">
+            <Calendar className="w-6 h-6" />
+          </div>
+          <h3 className="text-lg font-space font-bold text-slate-100">No Scheduled Broadcasts Found</h3>
+          <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+            Try switching off "My Watchlist Only" to view all live seasonal broadcasts, or check back during scheduled sync intervals.
+          </p>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {days.map((dayGroup) => (
-        <div key={dayGroup.date} className="space-y-3">
-          {/* Day Header Banner */}
-          <div className="flex items-center justify-between pb-2 border-b border-surface-border">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-base sm:text-lg font-bold text-slate-100">
-                {dayGroup.dayName}
-              </h2>
-              <span className="text-xs text-slate-400 font-mono-numbers">
-                {dayGroup.formattedDate}
-              </span>
-              {dayGroup.isToday && (
-                <Badge variant="cyan" size="sm" pulse={true}>
-                  TODAY
-                </Badge>
-              )}
-            </div>
-            <span className="text-xs text-slate-500 font-mono-numbers">
-              {dayGroup.events.length} {dayGroup.events.length === 1 ? 'release' : 'releases'}
-            </span>
-          </div>
+  // Filter or highlight selected day if user clicked a radar tab
+  const activeDays = selectedDayDate
+    ? days.filter((d) => d.date === selectedDayDate)
+    : days;
 
-          {/* Events List */}
-          <div className="space-y-2.5">
-            {dayGroup.events.map((event) => (
-              <div
-                key={event.episodeId}
+  return (
+    <div className="space-y-8">
+      {/* Interactive Day Radar Strip */}
+      <div className="glass-panel p-2.5 rounded-2xl border-white/[0.08] overflow-x-auto shadow-xl">
+        <div className="flex items-center gap-2 min-w-max">
+          <button
+            onClick={() => setSelectedDayDate(null)}
+            className={clsx(
+              'px-3.5 py-2 rounded-xl text-xs font-space font-semibold transition-all cursor-pointer flex items-center gap-1.5',
+              selectedDayDate === null
+                ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-md shadow-indigo-600/30'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+            )}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>All 7 Days</span>
+          </button>
+
+          {days.map((d) => {
+            const isSelected = selectedDayDate === d.date;
+            return (
+              <button
+                key={d.date}
+                onClick={() => setSelectedDayDate(isSelected ? null : d.date)}
                 className={clsx(
-                  'glass-panel p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4',
-                  event.isOverdue
-                    ? 'border-amber-800/40 bg-amber-950/10'
-                    : event.isTracked
-                    ? 'border-indigo-800/40 bg-surface-elevated/40'
-                    : 'border-surface-border'
+                  'px-3 py-2 rounded-xl text-xs font-space transition-all cursor-pointer flex items-center gap-2 border',
+                  isSelected
+                    ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/60 shadow-lg shadow-cyan-950/40'
+                    : d.isToday
+                    ? 'bg-indigo-950/40 text-indigo-200 border-indigo-500/50 hover:bg-indigo-900/30'
+                    : 'bg-white/[0.02] text-slate-400 border-white/[0.06] hover:bg-white/[0.06] hover:text-slate-200'
                 )}
               >
-                {/* Time & Poster & Title */}
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  {/* Local Time Column */}
-                  <div className="flex flex-col items-center justify-center min-w-[60px] text-center shrink-0 p-2 rounded-xl bg-surface-elevated border border-surface-border">
-                    <span className="text-sm font-bold text-slate-100 font-mono-numbers">
-                      {event.localTimeString}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-mono-numbers mt-0.5">
-                      {event.jstTimeString} JST
-                    </span>
-                  </div>
+                <div className="flex flex-col text-left">
+                  <span className="font-bold text-[11px] leading-none uppercase tracking-wider">
+                    {d.dayName.slice(0, 3)}
+                  </span>
+                  <span className="text-[9px] font-mono-numbers text-slate-400 mt-0.5">
+                    {d.date.split('-').slice(1).join('/')}
+                  </span>
+                </div>
 
-                  {/* Poster Thumbnail */}
-                  <Link href={`/anime/${event.animeId}`} className="shrink-0 group">
-                    <img
-                      src={event.animeCover}
-                      alt={event.animeTitle}
-                      className="w-12 h-16 sm:w-14 sm:h-18 object-cover rounded-xl border border-surface-border shadow group-hover:scale-105 transition-transform"
-                    />
-                  </Link>
+                <span
+                  className={clsx(
+                    'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono-numbers font-bold',
+                    d.isToday
+                      ? 'bg-cyan-500 text-black animate-pulse'
+                      : 'bg-white/[0.06] text-slate-300'
+                  )}
+                >
+                  {d.events.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-                  {/* Title & Metadata */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-cyan-400 font-mono-numbers bg-cyan-950/60 border border-cyan-800/50 px-2 py-0.5 rounded-md">
-                        Ep {event.episodeNumber}
+      {/* Days List */}
+      <div className="space-y-8">
+        {activeDays.map((dayGroup) => (
+          <div key={dayGroup.date} className="space-y-4">
+            {/* Day Header Banner */}
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] relative">
+              <div className="flex items-center gap-3">
+                <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 shadow-sm shadow-cyan-400" />
+                <h2 className="text-lg sm:text-xl font-syne font-extrabold text-white tracking-tight flex items-center gap-2">
+                  <span>{dayGroup.dayName}</span>
+                  <span className="text-xs font-mono-numbers text-slate-400 font-normal">
+                    {dayGroup.formattedDate}
+                  </span>
+                </h2>
+                {dayGroup.isToday && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono-numbers font-bold bg-cyan-950 text-cyan-300 border border-cyan-500/50 shadow-sm shadow-cyan-500/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                    TODAY
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-slate-400 font-mono-numbers">
+                {dayGroup.events.length} {dayGroup.events.length === 1 ? 'broadcast' : 'broadcasts'}
+              </span>
+            </div>
+
+            {/* Events List */}
+            <div className="space-y-3">
+              {dayGroup.events.map((event) => (
+                <div
+                  key={event.episodeId}
+                  className={clsx(
+                    'holographic-card p-3.5 sm:p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-all duration-300',
+                    event.isOverdue
+                      ? 'border-amber-600/40 bg-amber-950/15'
+                      : event.isTracked
+                      ? 'border-indigo-500/40 bg-[#0F1426]/90'
+                      : 'border-white/[0.08]'
+                  )}
+                >
+                  {/* Time & Poster & Title */}
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    {/* Local Time Telemetry Box */}
+                    <div className="flex flex-col items-center justify-center min-w-[68px] sm:min-w-[76px] text-center shrink-0 p-2 sm:p-2.5 rounded-xl bg-black/60 border border-white/10 shadow-inner">
+                      <span className="text-sm sm:text-base font-bold text-white font-mono-numbers tracking-tight">
+                        {event.localTimeString}
                       </span>
-                      <Badge variant="indigo" size="sm">
-                        {event.format === 'MOVIE' ? (
-                          <Film className="w-3 h-3 inline mr-1" />
-                        ) : (
-                          <Tv className="w-3 h-3 inline mr-1" />
-                        )}
-                        {event.format}
-                      </Badge>
-                      <CertaintyPill certainty={event.certainty} />
+                      <span className="text-[9px] text-slate-400 font-mono-numbers mt-0.5 uppercase tracking-wider">
+                        {event.jstTimeString} JST
+                      </span>
                     </div>
 
-                    <Link href={`/anime/${event.animeId}`} className="block">
-                      <h3 className="font-semibold text-sm sm:text-base text-slate-100 hover:text-indigo-300 transition-colors truncate">
-                        {event.animeTitle}
-                      </h3>
+                    {/* Poster Thumbnail */}
+                    <Link
+                      href={`/anime/${event.animeId}`}
+                      className="shrink-0 relative overflow-hidden rounded-xl group/poster"
+                    >
+                      <img
+                        src={event.animeCover}
+                        alt={event.animeTitle}
+                        className="w-12 h-16 sm:w-14 sm:h-20 object-cover rounded-xl border border-white/10 shadow-lg group-hover/poster:scale-108 transition-transform duration-500"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover/poster:opacity-100 transition-opacity" />
                     </Link>
 
-                    <div className="text-[11px] text-slate-400 font-mono-numbers">
-                      {event.totalEpisodesAnnounced
-                        ? `Planned total: ${event.totalEpisodesAnnounced} eps`
-                        : 'Total episodes unannounced'}
+                    {/* Title & Metadata */}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold text-cyan-300 font-mono-numbers bg-cyan-950/70 border border-cyan-700/60 px-2 py-0.5 rounded-md shadow-sm">
+                          EP {event.episodeNumber}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-medium bg-white/[0.05] border border-white/10 text-slate-300">
+                          {event.format === 'MOVIE' ? (
+                            <Film className="w-3 h-3 text-cyan-400" />
+                          ) : (
+                            <Tv className="w-3 h-3 text-cyan-400" />
+                          )}
+                          {event.format}
+                        </span>
+                        <CertaintyPill certainty={event.certainty} />
+                      </div>
+
+                      <Link href={`/anime/${event.animeId}`} className="block">
+                        <h3 className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors truncate">
+                          {event.animeTitle}
+                        </h3>
+                      </Link>
+
+                      <div className="text-[11px] text-slate-400 font-mono-numbers flex items-center gap-2">
+                        <span>
+                          {event.totalEpisodesAnnounced
+                            ? `Announced Total: ${event.totalEpisodesAnnounced} Episodes`
+                            : 'Total Planned Episodes: Unannounced'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Right Column: Countdown Clock & Tracking Action */}
-                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-surface-border/60">
-                  <CountdownClock airingAtUnix={event.airingAtUnix} size="sm" />
+                  {/* Right Column: Countdown Clock & Tracking Action */}
+                  <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-white/[0.06]">
+                    <CountdownClock airingAtUnix={event.airingAtUnix} size="sm" className="bg-black/60 border-white/10" />
 
-                  <button
-                    onClick={() => onTrackToggle?.(event.animeId)}
-                    className={clsx(
-                      'px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer',
-                      event.isTracked
-                        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60'
-                        : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
-                    )}
-                  >
-                    {event.isTracked ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Tracked</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Track</span>
-                      </>
-                    )}
-                  </button>
+                    <button
+                      onClick={() => onTrackToggle?.(event.animeId)}
+                      className={clsx(
+                        'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-all duration-200 cursor-pointer shadow-sm',
+                        event.isTracked
+                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40 cursor-default'
+                          : 'bg-white/[0.05] hover:bg-gradient-to-r hover:from-indigo-600 hover:to-cyan-600 text-slate-200 hover:text-white border border-white/10 hover:border-transparent'
+                      )}
+                    >
+                      {event.isTracked ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Tracked</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>Track</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }

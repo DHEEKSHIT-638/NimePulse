@@ -23,11 +23,11 @@ export function EpisodeScheduleList({
 }: EpisodeScheduleListProps) {
   if (episodes.length === 0) {
     return (
-      <div className="glass-panel rounded-2xl p-8 text-center text-slate-500 border-surface-border">
-        <Clock className="w-8 h-8 text-indigo-400/50 mx-auto mb-2" />
-        <p className="text-sm font-semibold text-slate-300">Detailed episode list unreleased</p>
-        <p className="text-xs text-slate-500 mt-1">
-          Individual episode metadata and titles are populated as broadcast schedules are confirmed.
+      <div className="glass-panel rounded-2xl p-10 text-center text-slate-400 border-white/[0.08]">
+        <Clock className="w-8 h-8 text-cyan-400/50 mx-auto mb-2" />
+        <p className="text-sm font-space font-semibold text-slate-200">Episode schedule unannounced</p>
+        <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
+          Individual episode metadata and titles will populate here as official broadcast schedules are confirmed.
         </p>
       </div>
     );
@@ -38,20 +38,20 @@ export function EpisodeScheduleList({
   const nowUnix = Math.floor(Date.now() / 1000);
 
   return (
-    <div className="overflow-x-auto rounded-2xl glass-panel border border-surface-border">
+    <div className="overflow-x-auto rounded-2xl glass-panel border border-white/[0.08] shadow-2xl">
       <table className="w-full text-left border-collapse text-xs">
         <thead>
-          <tr className="border-b border-surface-border bg-surface-elevated/60 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-            <th className="py-3 px-4">Watch</th>
-            <th className="py-3 px-4">Ep</th>
-            <th className="py-3 px-4">Title</th>
-            <th className="py-3 px-4">Broadcast Time ({userTimezone.split('/').pop()})</th>
-            <th className="py-3 px-4">JST Airing</th>
-            <th className="py-3 px-4">Status / Countdown</th>
-            <th className="py-3 px-4">Certainty</th>
+          <tr className="border-b border-white/[0.08] bg-black/40 text-slate-400 font-space font-semibold uppercase tracking-wider text-[10px]">
+            <th className="py-3.5 px-4">Watched</th>
+            <th className="py-3.5 px-4 font-mono-numbers">Ep #</th>
+            <th className="py-3.5 px-4">Title</th>
+            <th className="py-3.5 px-4 font-mono-numbers">Broadcast ({userTimezone.split('/').pop()?.replace('_', ' ')})</th>
+            <th className="py-3.5 px-4 font-mono-numbers">JST Airing</th>
+            <th className="py-3.5 px-4">Status / Countdown</th>
+            <th className="py-3.5 px-4">Certainty</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-surface-border">
+        <tbody className="divide-y divide-white/[0.04]">
           {sorted.map((ep) => {
             const isWatched = userWatchedCount >= ep.episodeNumber;
             const airUnix = ep.airingAtUnix;
@@ -65,19 +65,20 @@ export function EpisodeScheduleList({
               <tr
                 key={ep.id}
                 className={clsx(
-                  'hover:bg-surface-elevated/50 transition-colors',
-                  isWatched && 'bg-emerald-950/10'
+                  'hover:bg-white/[0.04] transition-colors',
+                  isWatched && 'bg-emerald-950/15',
+                  isUpcoming && 'bg-cyan-950/10'
                 )}
               >
                 {/* Watch Checkbox */}
-                <td className="py-3 px-4">
+                <td className="py-3.5 px-4">
                   <button
                     onClick={() => onEpisodeWatchedToggle(ep.episodeNumber)}
                     className={clsx(
                       'w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer',
                       isWatched
                         ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
-                        : 'bg-surface border-surface-border text-slate-500 hover:border-indigo-500'
+                        : 'bg-black/50 border-white/10 text-slate-500 hover:border-cyan-500'
                     )}
                   >
                     {isWatched && <Check className="w-3.5 h-3.5" />}
@@ -85,41 +86,44 @@ export function EpisodeScheduleList({
                 </td>
 
                 {/* Episode Number */}
-                <td className="py-3 px-4 font-bold text-slate-200 font-mono-numbers">
+                <td className="py-3.5 px-4 font-bold text-slate-100 font-mono-numbers">
                   {ep.episodeNumber}
                 </td>
 
                 {/* Episode Title */}
-                <td className="py-3 px-4 font-medium text-slate-100 max-w-xs truncate">
+                <td className="py-3.5 px-4 font-space font-medium text-slate-200 max-w-xs truncate">
                   {ep.title || `Episode ${ep.episodeNumber}`}
                 </td>
 
                 {/* Local Air Time */}
-                <td className="py-3 px-4 text-slate-300 font-mono-numbers">
+                <td className="py-3.5 px-4 text-slate-300 font-mono-numbers">
                   {localFormatted}
                 </td>
 
                 {/* JST Air Time */}
-                <td className="py-3 px-4 text-slate-400 font-mono-numbers">
+                <td className="py-3.5 px-4 text-slate-400 font-mono-numbers">
                   {jstFormatted}
                 </td>
 
-                {/* Air Status / Countdown */}
-                <td className="py-3 px-4">
-                  {isUpcoming ? (
-                    <CountdownClock airingAtUnix={airUnix} size="sm" />
-                  ) : ep.isAired ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-md">
+                {/* Status / Countdown */}
+                <td className="py-3.5 px-4">
+                  {isUpcoming && airUnix ? (
+                    <CountdownClock airingAtUnix={airUnix} size="sm" className="bg-black/60 border-cyan-500/30" />
+                  ) : airUnix && airUnix <= nowUnix ? (
+                    <span className="text-[11px] text-slate-400 font-space font-medium flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
                       Aired
                     </span>
                   ) : (
-                    <span className="text-slate-500 text-xs">Unreleased</span>
+                    <span className="text-[11px] text-slate-500 font-mono-numbers">
+                      Unannounced
+                    </span>
                   )}
                 </td>
 
-                {/* Certainty Pill */}
-                <td className="py-3 px-4">
-                  <CertaintyPill certainty={ep.provenance.confidence} />
+                {/* Certainty */}
+                <td className="py-3.5 px-4">
+                  <CertaintyPill certainty={ep.provenance?.confidence || 'REPORTED'} />
                 </td>
               </tr>
             );

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { CelestialCanvas } from '@/components/ui/CelestialCanvas';
 
 export const metadata: Metadata = {
   title: 'ChronoAnime - Anime Release Intelligence & Live Schedule',
@@ -19,11 +20,22 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white">
+      <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
+        {/* Dynamic Celestial Particle Canvas in background */}
+        <CelestialCanvas />
+
+        {/* Ambient Top Aurora Gradient Glow */}
+        <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[250px] bg-gradient-to-b from-indigo-600/10 via-cyan-500/5 to-transparent blur-3xl pointer-events-none z-0" />
+
+        {/* Navigation Bar */}
         <Navbar />
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        {/* Main Application Container */}
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
           {children}
         </main>
+
+        {/* Footer */}
         <Footer />
       </body>
     </html>

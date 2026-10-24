@@ -13,7 +13,9 @@ import {
   Database,
   Check,
   ShieldCheck,
-  Clock
+  Clock,
+  Radio,
+  Sliders
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -78,8 +80,8 @@ export default function SettingsPage() {
 
   if (!settings) {
     return (
-      <div className="glass-panel rounded-2xl p-8 text-center text-slate-500">
-        Loading preferences...
+      <div className="glass-panel rounded-3xl p-12 text-center text-slate-400 font-space">
+        Loading preferences & telemetry...
       </div>
     );
   }
@@ -99,43 +101,46 @@ export default function SettingsPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       {/* Page Title */}
-      <div className="flex items-center justify-between border-b border-surface-border pb-4">
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-            <Settings className="w-6 h-6 text-indigo-400" />
-            Preferences & Synchronization Settings
+          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono-numbers uppercase tracking-widest mb-1">
+            <Sliders className="w-3.5 h-3.5" />
+            <span>環境設定 • SYSTEM TELEMETRY & PREFERENCES</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-syne font-extrabold tracking-tight text-white flex items-center gap-3">
+            <span>Preferences & Synchronization</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-400 mt-1 font-space">
             Configure broadcast timezones, title display language, and synchronization provenance.
           </p>
         </div>
 
         {savedSuccess && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs font-medium animate-fade-in">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs font-space font-medium animate-fade-in shadow-md shadow-emerald-950/40">
             <Check className="w-4 h-4 text-emerald-400" />
-            <span>Saved</span>
+            <span>Preferences Saved</span>
           </div>
         )}
       </div>
 
       <div className="space-y-6">
         {/* 1. Timezone Settings */}
-        <div className="glass-panel p-6 rounded-2xl border border-surface-border space-y-4">
-          <div className="flex items-center gap-2 text-slate-100 font-semibold text-base">
+        <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
+          <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
             <Globe className="w-5 h-5 text-cyan-400" />
             <h3>Broadcast Schedule Timezone</h3>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed font-space">
             All Japanese broadcasts are converted from Japan Standard Time (UTC+9) into your chosen timezone in real-time, accounting for Daylight Saving transitions and midnight schedule conventions.
           </p>
 
           <select
             value={settings.preferredTimezone}
             onChange={(e) => handleUpdate({ preferredTimezone: e.target.value })}
-            className="w-full bg-surface-elevated border border-surface-border rounded-xl p-3 text-sm text-slate-100 font-mono-numbers focus:outline-none focus:border-indigo-500 cursor-pointer"
+            className="w-full bg-black/50 border border-white/10 rounded-xl p-3 text-sm text-slate-100 font-mono-numbers focus:outline-none focus:border-cyan-500 cursor-pointer"
           >
             {timezones.map((tz) => (
-              <option key={tz.value} value={tz.value}>
+              <option key={tz.value} value={tz.value} className="bg-[#0B0E17]">
                 {tz.label}
               </option>
             ))}
@@ -143,12 +148,12 @@ export default function SettingsPage() {
         </div>
 
         {/* 2. Title Display Language */}
-        <div className="glass-panel p-6 rounded-2xl border border-surface-border space-y-4">
-          <div className="flex items-center gap-2 text-slate-100 font-semibold text-base">
+        <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
+          <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
             <Languages className="w-5 h-5 text-indigo-400" />
             <h3>Preferred Anime Title Language</h3>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed font-space">
             Choose how anime titles are primarily displayed throughout your library, schedule, and search previews.
           </p>
 
@@ -163,13 +168,13 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => handleUpdate({ titleLanguage: opt.value as any })}
                 className={clsx(
-                  'p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2',
+                  'p-4 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2.5',
                   settings.titleLanguage === opt.value
-                    ? 'bg-indigo-950/60 border-indigo-500 text-white shadow-md'
-                    : 'bg-surface-elevated border-surface-border text-slate-400 hover:text-slate-200'
+                    ? 'bg-gradient-to-br from-indigo-950/70 to-cyan-950/40 border-cyan-500/50 text-white shadow-lg shadow-cyan-950/30'
+                    : 'bg-black/30 border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 )}
               >
-                <div className="font-semibold text-sm">{opt.label}</div>
+                <div className="font-space font-bold text-sm text-white">{opt.label}</div>
                 <div className="text-[11px] text-slate-400 truncate font-mono-numbers">
                   e.g. {opt.example}
                 </div>
@@ -179,17 +184,17 @@ export default function SettingsPage() {
         </div>
 
         {/* 3. Notification Preferences */}
-        <div className="glass-panel p-6 rounded-2xl border border-surface-border space-y-4">
-          <div className="flex items-center gap-2 text-slate-100 font-semibold text-base">
-            <Bell className="w-5 h-5 text-purple-400" />
+        <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
+          <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
+            <Bell className="w-5 h-5 text-cyan-400" />
             <h3>Notification Alert Channels</h3>
           </div>
 
-          <div className="space-y-3">
-            <label className="flex items-center justify-between p-3 rounded-xl bg-surface-elevated border border-surface-border cursor-pointer">
+          <div className="space-y-3 font-space">
+            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:bg-white/[0.05] transition-colors">
               <div>
                 <div className="text-xs font-semibold text-slate-200">Episode Airing Alerts</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-slate-400 mt-0.5">
                   Notify me when a tracked anime episode is broadcasting today
                 </div>
               </div>
@@ -197,14 +202,14 @@ export default function SettingsPage() {
                 type="checkbox"
                 checked={settings.enableAirAlerts}
                 onChange={(e) => handleUpdate({ enableAirAlerts: e.target.checked })}
-                className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-400 cursor-pointer accent-cyan-500"
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-xl bg-surface-elevated border border-surface-border cursor-pointer">
+            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:bg-white/[0.05] transition-colors">
               <div>
                 <div className="text-xs font-semibold text-slate-200">Schedule Change & Delay Warnings</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-slate-400 mt-0.5">
                   Notify me immediately if an upcoming episode is preempted, rescheduled, or delayed
                 </div>
               </div>
@@ -212,14 +217,14 @@ export default function SettingsPage() {
                 type="checkbox"
                 checked={settings.enableScheduleChangeAlerts}
                 onChange={(e) => handleUpdate({ enableScheduleChangeAlerts: e.target.checked })}
-                className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-400 cursor-pointer accent-cyan-500"
               />
             </label>
 
-            <label className="flex items-center justify-between p-3 rounded-xl bg-surface-elevated border border-surface-border cursor-pointer">
+            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:bg-white/[0.05] transition-colors">
               <div>
                 <div className="text-xs font-semibold text-slate-200">Episode Count Announcements</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-slate-400 mt-0.5">
                   Notify me when an unannounced season total is officially confirmed
                 </div>
               </div>
@@ -227,16 +232,16 @@ export default function SettingsPage() {
                 type="checkbox"
                 checked={settings.enableCountAnnouncementAlerts}
                 onChange={(e) => handleUpdate({ enableCountAnnouncementAlerts: e.target.checked })}
-                className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-400 cursor-pointer accent-cyan-500"
               />
             </label>
           </div>
         </div>
 
         {/* 4. Background Sync & Provenance Monitor */}
-        <div className="glass-panel p-6 rounded-2xl border border-surface-border space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-slate-100 font-semibold text-base">
+        <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
               <Database className="w-5 h-5 text-indigo-400" />
               <h3>Upstream Sync Engine Diagnostics</h3>
             </div>
@@ -251,22 +256,22 @@ export default function SettingsPage() {
             </Button>
           </div>
 
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed font-space">
             The platform refreshes release timestamps against upstream provider APIs (AniList & Kitsu) with idempotent concurrency locking and change detection.
           </p>
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-300">Recent Sync Audit Logs:</div>
+            <div className="text-xs font-space font-semibold text-slate-300">Recent Sync Audit Logs:</div>
             {syncLogs.length === 0 ? (
-              <div className="text-xs text-slate-500 py-4 text-center">
+              <div className="text-xs text-slate-500 py-6 text-center font-space">
                 No synchronization jobs recorded yet.
               </div>
             ) : (
-              <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 font-mono-numbers text-[11px]">
+              <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1 font-mono-numbers text-[11px]">
                 {syncLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="p-2 rounded-lg bg-surface-elevated border border-surface-border flex items-center justify-between gap-3 text-slate-300"
+                    className="p-2.5 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between gap-3 text-slate-300"
                   >
                     <div className="flex items-center gap-2">
                       <span

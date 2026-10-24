@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
 import { X, Trash2, Star, Plus, Minus, Loader2 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import clsx from 'clsx';
 
 interface EditTrackModalProps {
   record: UserTrackingRecord | null;
@@ -87,166 +88,146 @@ export function EditTrackModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-surface border border-surface-border rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-surface-border flex items-center justify-between bg-surface-elevated/40">
+        <div className="p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/40">
           <div>
-            <h3 className="text-base font-semibold text-slate-100 line-clamp-1">
-              Edit Tracking: {anime?.canonicalTitle || record.animeId}
+            <h3 className="text-base font-syne font-bold text-white line-clamp-1">
+              Edit {anime?.canonicalTitle}
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Personal progress, rating, and watch notes
-            </p>
+            <span className="text-xs text-slate-400 font-space">Configure personal watch tracking</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-elevated cursor-pointer"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-          {/* Tracking Status */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Watch Status
-            </label>
+        {/* Body */}
+        <div className="p-5 space-y-5 overflow-y-auto max-h-[70vh]">
+          {/* Status Buttons */}
+          <div className="space-y-1.5 font-space">
+            <label className="text-xs font-semibold text-slate-300 block">Watch Status</label>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-              {statuses.map((s) => (
+              {statuses.map((st) => (
                 <button
-                  key={s.value}
+                  key={st.value}
                   type="button"
-                  onClick={() => setStatus(s.value)}
-                  className={`py-2 px-1 text-center rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
-                    status === s.value
-                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                      : 'bg-surface-elevated text-slate-400 border-surface-border hover:text-slate-200'
-                  }`}
+                  onClick={() => setStatus(st.value)}
+                  className={clsx(
+                    'py-2 px-1 text-center text-xs font-semibold rounded-xl border transition-all cursor-pointer',
+                    status === st.value
+                      ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white border-transparent shadow-sm'
+                      : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:text-white hover:bg-white/[0.06]'
+                  )}
                 >
-                  {s.label}
+                  {st.label}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Episode Progress Counter */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-300">
-                Episodes Watched
-              </label>
-              <span className="text-xs text-slate-400 font-mono-numbers">
-                {totalEpisodes ? `Total: ${totalEpisodes} eps` : 'Total: Unannounced'}
-              </span>
-            </div>
+          {/* Episode Stepper */}
+          <div className="space-y-1.5 font-space">
+            <label className="text-xs font-semibold text-slate-300 block">Episodes Watched</label>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setEpisodesWatched(Math.max(0, episodesWatched - 1))}
-                className="w-10 h-10 rounded-xl bg-surface-elevated border border-surface-border flex items-center justify-center text-slate-300 hover:bg-surface-highlight active:bg-surface-border cursor-pointer transition-colors"
+                className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
               >
                 <Minus className="w-4 h-4" />
               </button>
 
-              <input
-                type="number"
-                min={0}
-                max={totalEpisodes || 2000}
-                value={episodesWatched}
-                onChange={(e) => setEpisodesWatched(Math.max(0, parseInt(e.target.value) || 0))}
-                className="flex-1 bg-surface-elevated border border-surface-border rounded-xl px-4 py-2 text-center text-slate-100 font-mono-numbers text-lg font-bold focus:outline-none focus:border-indigo-500"
-              />
+              <div className="flex-1 flex items-center justify-center gap-2 bg-black/50 border border-white/10 rounded-xl py-2 px-4">
+                <input
+                  type="number"
+                  min="0"
+                  max={totalEpisodes || 9999}
+                  value={episodesWatched}
+                  onChange={(e) => setEpisodesWatched(parseInt(e.target.value) || 0)}
+                  className="w-16 bg-transparent text-center font-bold text-white text-base focus:outline-none font-mono-numbers"
+                />
+                <span className="text-slate-400 text-sm font-mono-numbers">
+                  / {totalEpisodes !== null ? totalEpisodes : 'TBD'}
+                </span>
+              </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  const nextVal = episodesWatched + 1;
-                  if (!totalEpisodes || nextVal <= totalEpisodes) {
-                    setEpisodesWatched(nextVal);
-                  }
-                }}
-                className="w-10 h-10 rounded-xl bg-surface-elevated border border-surface-border flex items-center justify-center text-slate-300 hover:bg-surface-highlight active:bg-surface-border cursor-pointer transition-colors"
+                onClick={() =>
+                  setEpisodesWatched(
+                    totalEpisodes !== null ? Math.min(totalEpisodes, episodesWatched + 1) : episodesWatched + 1
+                  )
+                }
+                className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Personal Score (1-10) */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Your Rating (1 - 10)
-            </label>
+          {/* Rating */}
+          <div className="space-y-1.5 font-space">
+            <label className="text-xs font-semibold text-slate-300 block">Personal Rating (1-10)</label>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setUserScore(null)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                  userScore === null
-                    ? 'bg-indigo-600 text-white border-indigo-500'
-                    : 'bg-surface-elevated text-slate-400 border-surface-border'
-                }`}
-              >
-                None
-              </button>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
                 <button
-                  key={score}
+                  key={num}
                   type="button"
-                  onClick={() => setUserScore(score)}
-                  className={`w-8 h-8 rounded-lg text-xs font-bold font-mono-numbers flex items-center justify-center border cursor-pointer transition-colors ${
-                    userScore === score
-                      ? 'bg-amber-500 text-black border-amber-400 shadow-md shadow-amber-500/20'
-                      : 'bg-surface-elevated text-slate-400 border-surface-border hover:text-slate-200'
-                  }`}
+                  onClick={() => setUserScore(userScore === num ? null : num)}
+                  className={clsx(
+                    'w-8 h-8 rounded-xl text-xs font-bold font-mono-numbers border flex items-center justify-center transition-all cursor-pointer',
+                    userScore === num
+                      ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
+                      : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:border-amber-400/50'
+                  )}
                 >
-                  {score}
+                  {num}
                 </button>
               ))}
             </div>
           </div>
 
           {/* Personal Notes */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Personal Notes
-            </label>
+          <div className="space-y-1.5 font-space">
+            <label className="text-xs font-semibold text-slate-300 block">Personal Notes</label>
             <textarea
-              rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add your thoughts, episode notes, or reminders..."
-              className="w-full bg-surface-elevated border border-surface-border rounded-xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 leading-relaxed resize-none"
+              placeholder="Private notes, thoughts, or reminders..."
+              rows={3}
+              className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-space"
             />
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-surface-border flex items-center justify-between bg-surface-elevated/40">
+        {/* Footer */}
+        <div className="p-4 border-t border-white/[0.08] flex items-center justify-between bg-black/40">
           <button
             type="button"
             onClick={handleDelete}
             disabled={isDeleting}
-            className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 px-3 py-2 rounded-lg hover:bg-rose-950/40 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 px-3 py-2 rounded-xl hover:bg-rose-950/40 transition-colors cursor-pointer font-space"
           >
             <Trash2 className="w-4 h-4" />
-            <span>Untrack Anime</span>
+            <span>Remove Series</span>
           </button>
 
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={onClose}>
+            <Button variant="secondary" size="sm" onClick={onClose}>
               Cancel
             </Button>
             <Button variant="primary" size="sm" onClick={handleSave} isLoading={isSaving}>
-              Save Progress
+              Save Changes
             </Button>
           </div>
         </div>

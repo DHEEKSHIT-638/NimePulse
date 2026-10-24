@@ -24,7 +24,8 @@ import {
   ChevronRight,
   Radio,
   Bookmark,
-  Sparkles
+  Sparkles,
+  ArrowLeft
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -127,10 +128,10 @@ export default function AnimeDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="h-64 rounded-3xl bg-slate-900/60" />
+        <div className="h-72 rounded-3xl bg-white/[0.02] border border-white/[0.06]" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="h-96 rounded-2xl bg-slate-900/40" />
-          <div className="md:col-span-2 h-96 rounded-2xl bg-slate-900/40" />
+          <div className="h-96 rounded-2xl bg-white/[0.02] border border-white/[0.06]" />
+          <div className="md:col-span-2 h-96 rounded-2xl bg-white/[0.02] border border-white/[0.06]" />
         </div>
       </div>
     );
@@ -138,76 +139,105 @@ export default function AnimeDetailPage() {
 
   if (!anime) {
     return (
-      <div className="glass-panel rounded-3xl p-16 text-center border-surface-border">
-        <h2 className="text-xl font-bold text-slate-200">Anime Not Found</h2>
-        <p className="text-sm text-slate-400 mt-2">
-          The requested series identifier could not be retrieved from our synchronized database.
-        </p>
-        <Link href="/schedule">
-          <Button variant="primary" size="md" className="mt-6">
-            Back to Schedule
-          </Button>
-        </Link>
+      <div className="glass-panel rounded-3xl p-16 text-center border-white/[0.08] shadow-2xl relative overflow-hidden">
+        <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">無</span>
+        <div className="relative z-10 space-y-4">
+          <h2 className="text-xl font-syne font-bold text-white">Anime Series Not Found</h2>
+          <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+            The requested series identifier could not be retrieved from the persistent store or upstream providers.
+          </p>
+          <Link href="/schedule">
+            <Button variant="primary" size="md">
+              Return to Broadcast Schedule
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-8">
+      {/* Back button */}
+      <div>
+        <Link
+          href="/schedule"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 font-space transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Schedule</span>
+        </Link>
+      </div>
+
       {/* Hero Banner with Poster & Titles */}
-      <div className="relative rounded-3xl overflow-hidden glass-panel border border-surface-border">
+      <div className="relative rounded-3xl overflow-hidden glass-panel border border-white/[0.12] shadow-2xl">
         {/* Banner image backdrop */}
-        {anime.bannerImage && (
-          <div className="absolute inset-0 h-72 sm:h-80 w-full overflow-hidden opacity-30">
+        {anime.bannerImage ? (
+          <div className="absolute inset-0 h-80 sm:h-96 w-full overflow-hidden opacity-25">
             <img
               src={anime.bannerImage}
               alt=""
               className="w-full h-full object-cover blur-sm scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/80 to-background" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#050608]/40 via-[#0B0E17]/90 to-[#0B0E17]" />
+          </div>
+        ) : (
+          <div className="absolute inset-0 h-80 sm:h-96 w-full overflow-hidden opacity-15">
+            <img
+              src={anime.coverImage.large}
+              alt=""
+              className="w-full h-full object-cover blur-md scale-110"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#050608]/40 via-[#0B0E17]/90 to-[#0B0E17]" />
           </div>
         )}
 
-        <div className="relative p-6 sm:p-8 pt-8 sm:pt-10 flex flex-col md:flex-row gap-6 sm:gap-8 items-start">
+        <div className="relative p-6 sm:p-8 pt-8 sm:pt-10 flex flex-col md:flex-row gap-6 sm:gap-8 items-start z-10">
           {/* Cover Poster */}
-          <div className="w-36 sm:w-48 shrink-0 rounded-2xl overflow-hidden border-2 border-indigo-500/40 shadow-2xl shadow-black/80 bg-slate-950">
+          <div className="w-36 sm:w-48 shrink-0 rounded-2xl overflow-hidden border-2 border-cyan-500/40 shadow-2xl shadow-black/80 bg-black">
             <img
               src={anime.coverImage.large}
               alt={anime.canonicalTitle}
-              className="w-full h-auto aspect-[3/4] object-cover"
+              className="w-full h-auto aspect-[3/4.2] object-cover"
             />
           </div>
 
           {/* Details & Title Block */}
           <div className="flex-1 space-y-3 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="indigo" size="md">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-space font-medium bg-black/60 backdrop-blur-md text-cyan-300 border border-cyan-500/30">
                 {anime.format === 'MOVIE' ? (
-                  <Film className="w-3.5 h-3.5 inline mr-1" />
+                  <Film className="w-3.5 h-3.5 text-cyan-400" />
                 ) : (
-                  <Tv className="w-3.5 h-3.5 inline mr-1" />
+                  <Tv className="w-3.5 h-3.5 text-cyan-400" />
                 )}
                 {anime.format}
-              </Badge>
-              <Badge
-                variant={anime.status === 'RELEASING' ? 'cyan' : 'slate'}
-                size="md"
-                pulse={anime.status === 'RELEASING'}
+              </span>
+              <span
+                className={clsx(
+                  'px-2.5 py-0.5 rounded-full text-xs font-space font-medium flex items-center gap-1.5',
+                  anime.status === 'RELEASING'
+                    ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/50'
+                    : 'bg-white/[0.04] text-slate-300 border border-white/10'
+                )}
               >
+                {anime.status === 'RELEASING' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                )}
                 {anime.status}
-              </Badge>
+              </span>
               <CertaintyPill certainty={anime.episodeCountCertainty} />
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-syne font-extrabold text-white tracking-tight leading-tight">
               {anime.canonicalTitle}
             </h1>
 
-            <div className="text-sm text-slate-300 font-medium space-x-2">
-              <span>{anime.titles.romaji}</span>
+            <div className="text-xs sm:text-sm text-slate-300 font-space space-x-2">
+              <span className="text-slate-300">{anime.titles.romaji}</span>
               {anime.titles.native && (
                 <>
-                  <span className="text-slate-500">•</span>
+                  <span className="text-slate-600">•</span>
                   <span className="text-slate-400 font-normal">{anime.titles.native}</span>
                 </>
               )}
@@ -218,7 +248,7 @@ export default function AnimeDetailPage() {
               {anime.studios.map((st) => (
                 <span
                   key={st}
-                  className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-indigo-950/50 text-indigo-300 border border-indigo-800/50"
+                  className="px-2.5 py-0.5 rounded-lg text-xs font-space font-semibold bg-indigo-950/60 text-indigo-300 border border-indigo-700/50"
                 >
                   {st}
                 </span>
@@ -226,7 +256,7 @@ export default function AnimeDetailPage() {
               {anime.genres.map((g) => (
                 <span
                   key={g}
-                  className="px-2.5 py-0.5 rounded-lg text-xs font-medium bg-surface-elevated text-slate-300 border border-surface-border"
+                  className="px-2.5 py-0.5 rounded-lg text-xs font-space font-medium bg-white/[0.04] text-slate-300 border border-white/10"
                 >
                   {g}
                 </span>
@@ -235,14 +265,14 @@ export default function AnimeDetailPage() {
 
             {/* Next Airing Broadcast Banner if Releasing */}
             {anime.nextEpisode?.airingAtUnix && (
-              <div className="mt-4 p-4 rounded-2xl glass-panel-elevated border border-cyan-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase text-cyan-400 font-mono-numbers">
-                    <Radio className="w-3.5 h-3.5 animate-pulse" />
-                    Episode {anime.nextEpisode.episodeNumber} Scheduled
+              <div className="mt-4 p-4 rounded-2xl glass-dock border border-cyan-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase text-cyan-300 font-mono-numbers">
+                    <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+                    Episode {anime.nextEpisode.episodeNumber} Broadcast Scheduled
                   </div>
-                  <div className="text-xs text-slate-300">
-                    Airs in your local timezone ({userTimezone.split('/').pop()}):{' '}
+                  <div className="text-xs text-slate-300 font-space">
+                    Airs in local timezone ({userTimezone.split('/').pop()?.replace('_', ' ')}):{' '}
                     <span className="font-mono-numbers text-white font-semibold">
                       {new Date(anime.nextEpisode.airingAtUnix * 1000).toLocaleString([], {
                         weekday: 'short',
@@ -254,7 +284,7 @@ export default function AnimeDetailPage() {
                     </span>
                   </div>
                 </div>
-                <CountdownClock airingAtUnix={anime.nextEpisode.airingAtUnix} size="md" />
+                <CountdownClock airingAtUnix={anime.nextEpisode.airingAtUnix} size="md" className="bg-black/70 border-cyan-500/40" />
               </div>
             )}
           </div>
@@ -266,16 +296,16 @@ export default function AnimeDetailPage() {
         {/* Left Column: Tracking Card & Provenance & Streaming */}
         <div className="space-y-6">
           {/* Personal Watch Tracking Widget */}
-          <div className="glass-panel p-5 rounded-2xl border border-surface-border space-y-4">
+          <div className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm text-slate-100 flex items-center gap-2">
-                <Bookmark className="w-4 h-4 text-indigo-400" />
+              <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-cyan-400" />
                 Personal Watch Status
               </h3>
               {tracking && (
-                <Badge variant="emerald" size="sm">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-space font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-600/50">
                   Tracked
-                </Badge>
+                </span>
               )}
             </div>
 
@@ -287,10 +317,10 @@ export default function AnimeDetailPage() {
                     key={st}
                     onClick={() => setWatchStatus(st)}
                     className={clsx(
-                      'py-1.5 text-center text-xs font-medium rounded-lg border transition-colors cursor-pointer',
+                      'py-1.5 text-center text-xs font-space font-medium rounded-xl border transition-all cursor-pointer',
                       watchStatus === st
-                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                        : 'bg-surface-elevated text-slate-400 border-surface-border hover:text-slate-200'
+                        ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white border-transparent shadow-sm'
+                        : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:text-white hover:bg-white/[0.06]'
                     )}
                   >
                     {st.replace('_', ' ')}
@@ -300,10 +330,10 @@ export default function AnimeDetailPage() {
             </div>
 
             {/* Episodes progress slider / input */}
-            <div>
-              <div className="flex items-center justify-between text-xs mb-1 text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-slate-300 font-space">
                 <span>Episodes Watched:</span>
-                <span className="font-mono-numbers font-bold text-slate-100">
+                <span className="font-mono-numbers font-bold text-white">
                   {episodesWatched} / {anime.episodesAnnounced || '?'}
                 </span>
               </div>
@@ -312,17 +342,17 @@ export default function AnimeDetailPage() {
 
             {/* Rating */}
             <div>
-              <label className="text-xs text-slate-300 block mb-1">Your Rating (1-10)</label>
+              <label className="text-xs text-slate-300 block mb-1.5 font-space">Personal Rating (1-10)</label>
               <div className="flex items-center gap-1 overflow-x-auto pb-1">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
                   <button
                     key={num}
                     onClick={() => setUserScore(userScore === num ? null : num)}
                     className={clsx(
-                      'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-colors cursor-pointer',
+                      'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-all cursor-pointer',
                       userScore === num
-                        ? 'bg-amber-500 text-black border-amber-400'
-                        : 'bg-surface-elevated text-slate-400 border-surface-border'
+                        ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
+                        : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:border-amber-400/50'
                     )}
                   >
                     {num}
@@ -332,7 +362,7 @@ export default function AnimeDetailPage() {
             </div>
 
             <Button variant="primary" size="sm" className="w-full" onClick={handleSaveTracking}>
-              Update Watch Progress
+              Save Watch Progress
             </Button>
           </div>
 
@@ -341,8 +371,8 @@ export default function AnimeDetailPage() {
 
           {/* Streaming Availability Links */}
           {anime.externalLinks.length > 0 && (
-            <div className="glass-panel p-4 rounded-2xl border border-surface-border space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <div className="glass-panel p-4 rounded-2xl border border-white/[0.08] space-y-2.5">
+              <h4 className="text-xs font-space font-bold uppercase tracking-wider text-slate-300">
                 Official Streaming & Links
               </h4>
               <div className="space-y-1.5">
@@ -352,10 +382,10 @@ export default function AnimeDetailPage() {
                     href={link.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-xs text-slate-200 hover:text-white transition-colors group"
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-xs text-slate-200 hover:text-white transition-colors group"
                   >
-                    <span>{link.site}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-indigo-400 transition-colors" />
+                    <span className="font-space">{link.site}</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
                   </a>
                 ))}
               </div>
@@ -364,8 +394,8 @@ export default function AnimeDetailPage() {
 
           {/* Related Seasons / Franchise Relations */}
           {anime.relations.length > 0 && (
-            <div className="glass-panel p-4 rounded-2xl border border-surface-border space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <div className="glass-panel p-4 rounded-2xl border border-white/[0.08] space-y-2.5">
+              <h4 className="text-xs font-space font-bold uppercase tracking-wider text-slate-300">
                 Franchise & Related Seasons
               </h4>
               <div className="space-y-1.5">
@@ -373,13 +403,13 @@ export default function AnimeDetailPage() {
                   <Link
                     key={rel.id}
                     href={`/anime/${rel.id}`}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-xs text-slate-200 transition-colors group"
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-xs text-slate-200 transition-colors group"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="text-[10px] text-indigo-400 font-bold block">
+                      <span className="text-[10px] text-cyan-400 font-bold block font-mono-numbers">
                         {rel.relationType}
                       </span>
-                      <span className="truncate block font-medium group-hover:text-indigo-300">
+                      <span className="truncate block font-space font-medium group-hover:text-cyan-300">
                         {rel.title}
                       </span>
                     </div>
@@ -394,28 +424,28 @@ export default function AnimeDetailPage() {
         {/* Right Column: Synopsis & Full Episode Schedule Table */}
         <div className="lg:col-span-2 space-y-6">
           {/* Synopsis */}
-          <div className="glass-panel p-6 rounded-2xl border border-surface-border space-y-2">
-            <h3 className="font-bold text-sm text-slate-200 uppercase tracking-wider">
-              Synopsis
+          <div className="glass-panel p-6 rounded-2xl border border-white/[0.08] space-y-2.5">
+            <h3 className="font-space font-bold text-sm text-white uppercase tracking-wider">
+              Season Synopsis
             </h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-300 leading-relaxed font-space">
               {anime.synopsis || 'No official synopsis available for this season.'}
             </p>
           </div>
 
           {/* Episode List & Airing Schedule */}
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg text-slate-100 flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-indigo-400" />
+                <h3 className="font-syne font-bold text-lg text-white flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-cyan-400" />
                   Broadcast Schedule & Episodes
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-400 font-space mt-0.5">
                   Times displayed in {userTimezone}. Click checkmark to log watched episodes.
                 </p>
               </div>
-              <span className="text-xs font-mono-numbers text-slate-400 bg-surface-elevated px-2.5 py-1 rounded-lg border border-surface-border">
+              <span className="text-xs font-mono-numbers text-slate-300 bg-white/[0.04] px-3 py-1 rounded-xl border border-white/10">
                 {episodes.length} Episodes Listed
               </span>
             </div>

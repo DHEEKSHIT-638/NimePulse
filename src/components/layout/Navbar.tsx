@@ -4,15 +4,15 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Clock,
+  Compass,
   Calendar,
   Bookmark,
-  Compass,
   Search,
   Bell,
   RefreshCw,
   Settings,
   Globe,
+  Radio,
   Menu,
   X
 } from 'lucide-react';
@@ -88,29 +88,37 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full glass-panel border-b border-surface-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-2 z-40 w-full px-3 sm:px-6 max-w-7xl mx-auto">
+        <div className="glass-dock rounded-2xl px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 sm:gap-4 transition-all">
           {/* Logo Brand */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-5 sm:gap-7">
             <Link href="/schedule" className="flex items-center gap-2.5 group">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-600/30 group-hover:scale-105 transition-transform">
-                <Clock className="w-5 h-5 text-white" />
+              <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-cyan-400 p-[1px] shadow-lg shadow-indigo-600/30 group-hover:scale-105 transition-all">
+                <div className="w-full h-full bg-[#090C15] rounded-[11px] flex items-center justify-center">
+                  <div className="relative flex items-center justify-center">
+                    <Radio className="w-4 h-4 text-cyan-400 group-hover:rotate-12 transition-transform duration-300" />
+                    <span className="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
+                  </div>
+                </div>
               </div>
               <div className="flex flex-col">
-                <span className="font-bold text-base tracking-tight text-white flex items-center gap-1.5">
-                  Chrono<span className="text-cyan-400">Anime</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/80 text-indigo-400 border border-indigo-800/50 font-mono-numbers">
-                    LIVE
+                <div className="flex items-center gap-2">
+                  <span className="font-syne font-extrabold text-base tracking-tight text-white flex items-center">
+                    CHRONO<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400">ANIME</span>
                   </span>
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono-numbers -mt-0.5">
-                  Release Intelligence
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[9px] font-mono-numbers px-1.5 py-0.5 rounded-full bg-cyan-950/70 text-cyan-300 border border-cyan-800/60">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                    RADAR
+                  </span>
+                </div>
+                <span className="text-[9px] text-slate-400 font-mono-numbers tracking-widest uppercase">
+                  新東京・天体時計
                 </span>
               </div>
             </Link>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden md:flex items-center gap-1 ml-4">
+            <nav className="hidden md:flex items-center gap-1.5">
               {navLinks.map((link) => {
                 const isActive = pathname === link.href;
                 return (
@@ -118,13 +126,15 @@ export function Navbar() {
                     key={link.href}
                     href={link.href}
                     className={clsx(
-                      'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
+                      'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-space font-medium transition-all duration-200',
                       isActive
-                        ? 'bg-surface-elevated text-indigo-400 border border-surface-border'
-                        : 'text-slate-300 hover:text-slate-100 hover:bg-surface-elevated/50'
+                        ? 'bg-gradient-to-r from-indigo-600/25 to-cyan-500/15 text-white border border-indigo-500/40 shadow-sm shadow-indigo-500/10'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                     )}
                   >
-                    {link.icon}
+                    <span className={clsx(isActive ? 'text-cyan-400' : 'text-slate-400')}>
+                      {link.icon}
+                    </span>
                     <span>{link.label}</span>
                   </Link>
                 );
@@ -133,15 +143,16 @@ export function Navbar() {
           </div>
 
           {/* Quick Search & Actions */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {/* Search Launcher Button */}
             <button
               onClick={() => setIsSearchOpen(true)}
-              className="flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-400 hover:text-slate-200 text-xs sm:text-sm transition-all cursor-pointer shadow-inner"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-white text-xs transition-all cursor-pointer shadow-inner group"
             >
-              <Search className="w-4 h-4 text-indigo-400" />
-              <span className="hidden sm:inline">Search anime...</span>
-              <kbd className="hidden sm:inline text-[10px] bg-slate-900 border border-slate-700/80 px-1.5 py-0.5 rounded text-slate-400 font-mono-numbers">
+              <Search className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform" />
+              <span className="hidden lg:inline text-slate-400 group-hover:text-slate-200">Search anime intelligence...</span>
+              <span className="inline lg:hidden text-slate-400">Search...</span>
+              <kbd className="hidden sm:inline text-[9px] bg-black/60 border border-white/10 px-1.5 py-0.5 rounded text-slate-400 font-mono-numbers">
                 ⌘K
               </kbd>
             </button>
@@ -150,10 +161,10 @@ export function Navbar() {
             <Link
               href="/settings"
               title={`Current active timezone: ${currentTimezone}. Click to configure.`}
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-elevated border border-surface-border text-slate-400 hover:text-slate-200 text-xs font-mono-numbers transition-colors"
+              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-cyan-300 text-xs font-mono-numbers transition-colors"
             >
               <Globe className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="truncate max-w-[110px]">{currentTimezone.split('/').pop()?.replace('_', ' ')}</span>
+              <span className="truncate max-w-[100px]">{currentTimezone.split('/').pop()?.replace('_', ' ')}</span>
             </Link>
 
             {/* Manual Sync Trigger */}
@@ -161,20 +172,20 @@ export function Navbar() {
               onClick={handleTriggerSync}
               title="Sync release schedules with upstream providers"
               disabled={isSyncing}
-              className="p-2 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-300 hover:text-indigo-300 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-cyan-300 transition-all cursor-pointer"
             >
-              <RefreshCw className={clsx('w-4 h-4', isSyncing && 'animate-spin text-cyan-400')} />
+              <RefreshCw className={clsx('w-3.5 h-3.5', isSyncing && 'animate-spin text-cyan-400')} />
             </button>
 
             {/* Notification Bell */}
             <button
               onClick={() => setIsNotifOpen(true)}
               title="View release alerts & updates"
-              className="relative p-2 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-300 hover:text-indigo-300 transition-colors cursor-pointer"
+              className="relative p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-cyan-300 transition-all cursor-pointer"
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="w-3.5 h-3.5" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-cyan-500 text-black text-[10px] font-bold flex items-center justify-center animate-pulse font-mono-numbers">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-cyan-400 text-black text-[9px] font-bold flex items-center justify-center animate-pulse font-mono-numbers">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
@@ -184,24 +195,24 @@ export function Navbar() {
             <Link
               href="/settings"
               title="Platform Settings & Preferences"
-              className="p-2 rounded-xl bg-surface-elevated hover:bg-surface-highlight border border-surface-border text-slate-300 hover:text-indigo-300 transition-colors"
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-cyan-300 transition-all"
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-3.5 h-3.5" />
             </Link>
 
             {/* Mobile menu toggle */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl bg-surface-elevated border border-surface-border text-slate-300"
+              className="md:hidden p-2 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300"
             >
-              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
         {/* Mobile menu dropdown */}
         {isMobileMenuOpen && (
-          <div className="md:hidden border-t border-surface-border bg-surface p-4 space-y-2 animate-fade-in">
+          <div className="md:hidden mt-2 border border-white/10 bg-[#0B0E17]/95 backdrop-blur-2xl p-3 rounded-2xl space-y-1 shadow-2xl animate-fade-in">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
@@ -210,13 +221,15 @@ export function Navbar() {
                   href={link.href}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className={clsx(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
+                    'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-space font-medium transition-colors',
                     isActive
-                      ? 'bg-surface-elevated text-indigo-400 border border-surface-border'
-                      : 'text-slate-300 hover:bg-surface-elevated'
+                      ? 'bg-gradient-to-r from-indigo-600/30 to-cyan-500/20 text-white border border-indigo-500/40'
+                      : 'text-slate-300 hover:bg-white/[0.05]'
                   )}
                 >
-                  {link.icon}
+                  <span className={clsx(isActive ? 'text-cyan-400' : 'text-slate-400')}>
+                    {link.icon}
+                  </span>
                   <span>{link.label}</span>
                 </Link>
               );

@@ -76,108 +76,111 @@ export function ImportExportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-surface border border-surface-border rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-surface-border flex items-center justify-between bg-surface-elevated/40">
+        <div className="p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/40">
           <div>
-            <h3 className="text-base font-semibold text-slate-100">
-              Data Ownership & Backup
+            <h3 className="text-base font-syne font-bold text-white">
+              Data Ownership & Migration
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Export and restore your entire anime tracking library
+            <p className="text-xs text-slate-400 font-space mt-0.5">
+              Export and restore your entire anime tracking library locally
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-elevated cursor-pointer"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-5 space-y-5">
+        {/* Body */}
+        <div className="p-5 space-y-5 overflow-y-auto max-h-[70vh]">
           {/* Export Section */}
-          <div className="p-4 rounded-xl bg-surface-elevated border border-surface-border flex items-center justify-between gap-3">
-            <div>
-              <h4 className="text-sm font-semibold text-slate-200">Export Library Backup</h4>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Download a complete JSON file containing your watchlist, ratings, and notes.
-              </p>
-            </div>
+          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
+            <h4 className="text-xs font-space font-bold uppercase tracking-wider text-white">
+              Export Complete Library Backup
+            </h4>
+            <p className="text-xs text-slate-400 font-space leading-relaxed">
+              Downloads a pure JSON archive of all your tracked anime, watch progress, scores, and personal timestamps.
+            </p>
             <Button
               variant="secondary"
               size="sm"
               icon={<Download className="w-4 h-4 text-cyan-400" />}
               onClick={handleDownloadBackup}
+              className="mt-2"
             >
-              Export JSON
+              Download ChronoAnime_Backup.json
             </Button>
           </div>
 
           {/* Import Section */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-slate-200">Import Library Backup</h4>
-              <label className="text-xs text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload .json file</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                />
-              </label>
-            </div>
+          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
+            <h4 className="text-xs font-space font-bold uppercase tracking-wider text-white">
+              Restore from Backup
+            </h4>
+            <p className="text-xs text-slate-400 font-space leading-relaxed">
+              Upload a previously exported ChronoAnime JSON file or paste the raw payload below.
+            </p>
+
+            <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-space font-medium text-slate-200 cursor-pointer transition-colors">
+              <Upload className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Select File...</span>
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </label>
 
             <textarea
-              rows={4}
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
-              placeholder="Paste exported ChronoAnime JSON backup content here..."
-              className="w-full bg-surface-elevated border border-surface-border rounded-xl p-3 text-xs text-slate-200 font-mono-numbers focus:outline-none focus:border-indigo-500 resize-none leading-relaxed"
+              placeholder="Or paste backup JSON payload here..."
+              rows={4}
+              className="w-full bg-black/50 border border-white/10 rounded-xl p-3 text-xs text-slate-200 font-mono-numbers placeholder-slate-500 focus:outline-none focus:border-cyan-500"
             />
-          </div>
 
-          {/* Status Message */}
-          {statusMessage && (
-            <div
-              className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
-                statusMessage.type === 'success'
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
-                  : 'bg-rose-950/60 text-rose-300 border-rose-800/60'
-              }`}
-            >
-              {statusMessage.type === 'success' ? (
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              )}
-              <span>{statusMessage.text}</span>
-            </div>
-          )}
+            {statusMessage && (
+              <div
+                className={`p-3 rounded-xl text-xs flex items-center gap-2 font-space ${
+                  statusMessage.type === 'success'
+                    ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50'
+                    : 'bg-rose-950/80 text-rose-300 border border-rose-500/50'
+                }`}
+              >
+                {statusMessage.type === 'success' ? (
+                  <Check className="w-4 h-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                )}
+                <span>{statusMessage.text}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-surface-border flex items-center justify-end gap-2 bg-surface-elevated/40">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Cancel
+        <div className="p-4 border-t border-white/[0.08] flex items-center justify-end gap-2 bg-black/40">
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            Close
           </Button>
           <Button
             variant="primary"
             size="sm"
             onClick={handleImportSubmit}
             isLoading={isImporting}
-            disabled={!jsonText.trim()}
           >
-            Restore Library
+            Import and Merge
           </Button>
         </div>
       </div>

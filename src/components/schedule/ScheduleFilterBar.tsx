@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Filter, Globe, Calendar, Bookmark, Clock, AlertTriangle } from 'lucide-react';
+import { Globe, Calendar, Bookmark, Clock, AlertTriangle, LayoutGrid, CalendarDays } from 'lucide-react';
+import clsx from 'clsx';
 
 interface ScheduleFilterBarProps {
   trackedOnly: boolean;
@@ -35,59 +36,75 @@ export function ScheduleFilterBar({
   ];
 
   return (
-    <div className="glass-panel p-3.5 rounded-2xl border-surface-border space-y-3">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="glass-panel p-3.5 sm:p-4 rounded-2xl border-white/[0.08] shadow-2xl space-y-3 relative z-10">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
         {/* Filter Pill Buttons */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => onTrackedOnlyChange(!trackedOnly)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
-              trackedOnly
-                ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                : 'bg-surface-elevated text-slate-300 border-surface-border hover:bg-surface-highlight'
-            }`}
+            onClick={() => onFilterModeChange('ALL')}
+            className={clsx(
+              'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-all cursor-pointer border',
+              filterMode === 'ALL' && !trackedOnly
+                ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-indigo-400/50 shadow-md shadow-indigo-600/20'
+                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:bg-white/[0.08]'
+            )}
           >
-            <Bookmark className="w-3.5 h-3.5" />
-            <span>My Watchlist Only</span>
+            <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Full Schedule</span>
           </button>
 
           <button
             onClick={() => onFilterModeChange(filterMode === 'TODAY' ? 'ALL' : 'TODAY')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
+            className={clsx(
+              'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-all cursor-pointer border',
               filterMode === 'TODAY'
-                ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
-                : 'bg-surface-elevated text-slate-300 border-surface-border hover:bg-surface-highlight'
-            }`}
+                ? 'bg-gradient-to-r from-cyan-600 to-cyan-700 text-white border-cyan-400/50 shadow-md shadow-cyan-600/20'
+                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:bg-white/[0.08]'
+            )}
           >
-            <Clock className="w-3.5 h-3.5" />
+            <Clock className="w-3.5 h-3.5 text-cyan-400" />
             <span>Airing Today</span>
           </button>
 
           <button
-            onClick={() => onFilterModeChange(filterMode === 'DELAYED' ? 'ALL' : 'DELAYED')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
-              filterMode === 'DELAYED'
-                ? 'bg-amber-600 text-white border-amber-500 shadow-sm'
-                : 'bg-surface-elevated text-slate-300 border-surface-border hover:bg-surface-highlight'
-            }`}
+            onClick={() => onTrackedOnlyChange(!trackedOnly)}
+            className={clsx(
+              'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-all cursor-pointer border',
+              trackedOnly
+                ? 'bg-gradient-to-r from-violet-600 to-purple-700 text-white border-violet-400/50 shadow-md shadow-violet-600/20'
+                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:bg-white/[0.08]'
+            )}
           >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Rescheduled / Delayed</span>
+            <Bookmark className="w-3.5 h-3.5 text-violet-400" />
+            <span>My Watchlist Only</span>
+          </button>
+
+          <button
+            onClick={() => onFilterModeChange(filterMode === 'DELAYED' ? 'ALL' : 'DELAYED')}
+            className={clsx(
+              'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-all cursor-pointer border',
+              filterMode === 'DELAYED'
+                ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white border-amber-400/50 shadow-md shadow-amber-600/20'
+                : 'bg-white/[0.04] text-slate-300 border-white/10 hover:bg-white/[0.08]'
+            )}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+            <span>Rescheduled / Delays</span>
           </button>
         </div>
 
         {/* Right side: Timezone Selector & View Toggle */}
-        <div className="flex items-center gap-3 self-start md:self-auto">
+        <div className="flex items-center gap-3 self-start lg:self-auto flex-wrap sm:flex-nowrap">
           {/* Timezone picker */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-slate-400 bg-white/[0.03] px-2.5 py-1.5 rounded-xl border border-white/10">
             <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <select
               value={selectedTimezone}
               onChange={(e) => onTimezoneChange(e.target.value)}
-              className="bg-surface border border-surface-border px-2.5 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono-numbers cursor-pointer"
+              className="bg-transparent text-xs text-slate-200 focus:outline-none font-mono-numbers cursor-pointer pr-1"
             >
               {commonTimezones.map((tz) => (
-                <option key={tz.value} value={tz.value}>
+                <option key={tz.value} value={tz.value} className="bg-[#0B0E17] text-white">
                   {tz.label}
                 </option>
               ))}
@@ -95,26 +112,32 @@ export function ScheduleFilterBar({
           </div>
 
           {/* View Toggle */}
-          <div className="flex items-center p-0.5 bg-surface border border-surface-border rounded-xl">
+          <div className="flex items-center p-1 bg-black/40 border border-white/10 rounded-xl">
             <button
               onClick={() => onViewModeChange('timeline')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              title="Daily Timeline View"
+              className={clsx(
+                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer',
                 viewMode === 'timeline'
-                  ? 'bg-surface-elevated text-indigo-300 shadow-xs'
+                  ? 'bg-indigo-600/80 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+              )}
             >
-              Timeline
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Timeline</span>
             </button>
             <button
               onClick={() => onViewModeChange('weekly')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              title="7-Day Grid View"
+              className={clsx(
+                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer',
                 viewMode === 'weekly'
-                  ? 'bg-surface-elevated text-indigo-300 shadow-xs'
+                  ? 'bg-indigo-600/80 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+              )}
             >
-              Week Grid
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Weekly Grid</span>
             </button>
           </div>
         </div>

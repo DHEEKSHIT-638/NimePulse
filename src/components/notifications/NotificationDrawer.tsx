@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { AppNotification } from '@/lib/types/schedule';
-import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar } from 'lucide-react';
+import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar, Radio } from 'lucide-react';
 import clsx from 'clsx';
 
 interface NotificationDrawerProps {
@@ -67,22 +67,22 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-md animate-fade-in">
       <div
-        className="w-full max-w-md bg-surface border-l border-surface-border h-full flex flex-col shadow-2xl animate-slide-left"
+        className="w-full max-w-md bg-[#090C16] border-l border-white/10 h-full flex flex-col shadow-2xl relative z-10"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-surface-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-indigo-400" />
-            <h2 className="font-semibold text-slate-100 text-base">Release Intelligence Alerts</h2>
+        <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/30">
+          <div className="flex items-center gap-2.5">
+            <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
+            <h2 className="font-syne font-bold text-white text-base">Release Intelligence Alerts</h2>
           </div>
           <div className="flex items-center gap-2">
             {notifications.some((n) => !n.isRead) && (
               <button
                 onClick={markAllRead}
-                className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 px-2 py-1 rounded hover:bg-surface-elevated transition-colors cursor-pointer"
+                className="text-xs text-cyan-400 hover:text-cyan-300 font-space flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] transition-colors cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>Mark all read</span>
@@ -90,7 +90,7 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
             )}
             <button
               onClick={onClose}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-elevated transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -98,72 +98,53 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
         </div>
 
         {/* Content list */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {isLoading && (
-            <div className="text-center py-8 text-slate-500 text-sm">Loading notifications...</div>
-          )}
-
-          {!isLoading && notifications.length === 0 && (
-            <div className="text-center py-16 px-4">
-              <div className="w-12 h-12 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-500">
-                <Bell className="w-6 h-6" />
-              </div>
-              <p className="text-sm font-medium text-slate-300">All caught up!</p>
-              <p className="text-xs text-slate-500 mt-1">
-                You will be notified when tracked anime release new episodes, delay schedules, or announce season counts.
+        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+          {notifications.length === 0 ? (
+            <div className="text-center py-24 text-slate-500 font-space space-y-2">
+              <Bell className="w-8 h-8 text-cyan-400/40 mx-auto" />
+              <p className="text-sm font-semibold text-slate-300">No Notifications</p>
+              <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                Alerts will appear here when tracked anime episodes are broadcasting or when upstream schedule changes occur.
               </p>
             </div>
-          )}
-
-          {!isLoading &&
-            notifications.map((notif) => {
-              const isDelay = notif.type === 'DELAY_ANNOUNCED';
-              return (
-                <div
-                  key={notif.id}
-                  onClick={() => !notif.isRead && markSingleRead(notif.id)}
-                  className={clsx(
-                    'p-3.5 rounded-xl border transition-all cursor-pointer',
-                    notif.isRead
-                      ? 'bg-surface-elevated/40 border-surface-border text-slate-400 opacity-75'
-                      : 'bg-surface-elevated border-indigo-900/60 text-slate-200 shadow-md'
-                  )}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div
-                      className={clsx(
-                        'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5',
-                        isDelay
-                          ? 'bg-amber-950/60 text-amber-400 border border-amber-800/50'
-                          : 'bg-indigo-950/60 text-indigo-400 border border-indigo-800/50'
-                      )}
-                    >
-                      {isDelay ? (
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                      ) : (
-                        <Calendar className="w-3.5 h-3.5" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="text-xs font-semibold text-slate-200 truncate">
-                          {notif.animeTitle}
-                        </h4>
-                        <span className="text-[10px] text-slate-500 shrink-0 font-mono-numbers">
-                          {new Date(notif.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          })}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                        {notif.message}
-                      </p>
-                    </div>
+          ) : (
+            notifications.map((n) => (
+              <div
+                key={n.id}
+                onClick={() => !n.isRead && markSingleRead(n.id)}
+                className={clsx(
+                  'p-3.5 rounded-2xl border transition-all cursor-pointer relative',
+                  n.isRead
+                    ? 'bg-white/[0.02] border-white/[0.06] text-slate-400 opacity-75'
+                    : 'bg-white/[0.05] border-cyan-500/40 text-slate-100 shadow-md shadow-cyan-950/20'
+                )}
+              >
+                {!n.isRead && (
+                  <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                )}
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-black/40 border border-white/10 shrink-0 mt-0.5">
+                    {n.type === 'DELAY_ANNOUNCED' || n.type === 'STATUS_CHANGE' ? (
+                      <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Calendar className="w-4 h-4 text-cyan-400" />
+                    )}
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <h4 className="font-space font-bold text-xs sm:text-sm text-white">
+                      {n.title}
+                    </h4>
+                    <p className="text-xs text-slate-300 font-space leading-relaxed">
+                      {n.message}
+                    </p>
+                    <span className="text-[10px] text-slate-500 font-mono-numbers block pt-1">
+                      {new Date(n.createdAt).toLocaleDateString()} • {new Date(n.createdAt).toLocaleTimeString()}
+                    </span>
                   </div>
                 </div>
-              );
-            })}
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
