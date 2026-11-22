@@ -24,12 +24,19 @@ export async function GET(request: NextRequest) {
       limit
     });
 
-    return NextResponse.json({
-      category,
-      genre: genre || 'ALL',
-      count: results.length,
-      results
-    });
+    return NextResponse.json(
+      {
+        category,
+        genre: genre || 'ALL',
+        count: results.length,
+        results
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=900'
+        }
+      }
+    );
   } catch (error: any) {
     console.error('[API /api/anime/explore] Error:', error);
     return NextResponse.json(

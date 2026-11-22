@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimeWork } from '@/lib/types/anime';
-import { Search, X, Plus, Check, Loader2, Sparkles, Tv, Film } from 'lucide-react';
-import { Badge } from '../ui/Badge';
+import { Search, X, Plus, Check, Loader2, Tv, Film, Flame, Star, ArrowRight } from 'lucide-react';
 import { CertaintyPill } from '../ui/CertaintyPill';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -17,18 +16,35 @@ interface SearchModalProps {
 export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AnimeWork[]>([]);
+  const [trending, setTrending] = useState<AnimeWork[]>([]);
+  const [didYouMean, setDidYouMean] = useState<string | null>(null);
+  const [autoCorrected, setAutoCorrected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingTrending, setIsLoadingTrending] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input on open
+  // Focus input on open and fetch trending if not already fetched
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 50);
+
+      if (trending.length === 0) {
+        setIsLoadingTrending(true);
+        fetch('/api/anime/explore?category=trending&limit=6')
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.results) setTrending(data.results);
+          })
+          .catch((err) => console.error('Failed to load trending search suggestions:', err))
+          .finally(() => setIsLoadingTrending(false));
+      }
     } else {
       setQuery('');
       setResults([]);
+      setDidYouMean(null);
+      setAutoCorrected(false);
     }
   }, [isOpen]);
 
@@ -43,11 +59,13 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Debounced search
+  // Instant debounced search (150ms for ultra-responsive feel)
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
       setResults([]);
+      setDidYouMean(null);
+      setAutoCorrected(false);
       setIsLoading(false);
       return;
     }
@@ -58,12 +76,14 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
         const res = await fetch(`/api/anime/search?q=${encodeURIComponent(trimmed)}&limit=10`);
         const data = await res.json();
         setResults(data.results || []);
+        setDidYouMean(data.didYouMean || null);
+        setAutoCorrected(Boolean(data.autoCorrected));
       } catch (err) {
         console.error('Search failed:', err);
       } finally {
         setIsLoading(false);
       }
-    }, 250);
+    }, 150);
 
     return () => clearTimeout(timer);
   }, [query]);
@@ -93,6 +113,8 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
 
   if (!isOpen) return null;
 
+  const displayedList = query ? results : trending;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/80 backdrop-blur-xl animate-fade-in"
@@ -110,7 +132,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by English, Romaji, Japanese title, or synonym (e.g. Frieren, Kusuriya, Solo Leveling)..."
+            placeholder="Search anime by title, English, Romaji, or synonyms..."
             className="flex-1 bg-transparent text-white placeholder-slate-500 text-sm focus:outline-none font-space"
           />
           {isLoading && <Loader2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />}
@@ -129,29 +151,42 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
 
         {/* Results Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-          {!query && (
-            <div className="text-center py-12 px-4 text-slate-400 relative overflow-hidden">
-              <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-8xl">検索</span>
-              <div className="relative z-10 space-y-2">
-                <Sparkles className="w-8 h-8 mx-auto text-cyan-400/80" />
-                <p className="text-sm font-space font-bold text-white">Intelligent Multi-Title Search</p>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto font-space leading-relaxed">
-                  Type any title or abbreviation. The platform automatically maps official seasons, broadcast schedules, and certainty states.
-                </p>
+          {/* Typo Correction Banner */}
+          {query && autoCorrected && didYouMean && (
+            <div className="p-3 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 text-xs font-space flex items-center justify-between shadow-sm">
+              <div className="flex items-center gap-2">
+                <Search className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>
+                  Showing results for <strong className="text-white font-bold">{didYouMean}</strong> (searched for "<em>{query}</em>")
+                </span>
               </div>
             </div>
           )}
 
+          {/* Initial State: Trending Recommendations Header */}
+          {!query && (
+            <div className="flex items-center justify-between px-1 pt-1 pb-1 text-xs font-space">
+              <div className="flex items-center gap-1.5 text-cyan-400 font-semibold uppercase tracking-wider">
+                <Flame className="w-4 h-4 text-cyan-400" />
+                <span>Trending & Popular Anime</span>
+              </div>
+              <span className="text-slate-500 text-[11px]">Instant Quick Track</span>
+            </div>
+          )}
+
+          {/* No results message */}
           {query && !isLoading && results.length === 0 && (
             <div className="text-center py-12 text-slate-400">
-              <p className="text-sm font-space font-bold text-white">No matching anime found for "{query}"</p>
+              <Search className="w-8 h-8 mx-auto text-slate-600 mb-2" />
+              <p className="text-sm font-space font-bold text-white">No anime found for "{query}"</p>
               <p className="text-xs text-slate-400 mt-1 font-space">
-                Try alternative spelling, romaji, or standard English series title.
+                Check the spelling or browse the Explore catalog for top releases.
               </p>
             </div>
           )}
 
-          {results.map((anime) => {
+          {/* Anime Items List */}
+          {displayedList.map((anime) => {
             const isAdded = addedIds.has(anime.id);
             const isAdding = addingId === anime.id;
 

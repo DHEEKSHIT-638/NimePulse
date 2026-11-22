@@ -8,6 +8,7 @@ import {
   ExternalStreamingLink
 } from '../types/anime';
 import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions, ProviderExploreOptions } from './types';
+import { globalCache } from '../cache/memoryCache';
 
 const ANILIST_URL = process.env.ANILIST_API_URL || 'https://graphql.anilist.co';
 
@@ -218,6 +219,12 @@ export class AniListProvider implements AnimeProvider {
   public name: 'anilist' = 'anilist';
 
   private async fetchGraphQL(query: string, variables: Record<string, any> = {}): Promise<any> {
+    const cacheKey = `al:raw:${query.trim()}:${JSON.stringify(variables)}`;
+    const cached = globalCache.get(cacheKey);
+    if (cached) {
+      return cached.data;
+    }
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -244,6 +251,8 @@ export class AniListProvider implements AnimeProvider {
         throw new Error(`AniList GraphQL error: ${json.errors[0].message}`);
       }
 
+      // Cache raw response for 5 minutes (300,000ms) with 2-minute stale window
+      globalCache.set(cacheKey, json.data, 5 * 60 * 1000, 2 * 60 * 1000);
       return json.data;
     } finally {
       clearTimeout(timeout);

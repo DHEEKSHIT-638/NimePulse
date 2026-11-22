@@ -118,3 +118,47 @@ export function groupEpisodesByDay(
 
   return result;
 }
+
+/**
+ * Returns a human-friendly city/region and abbreviation for an IANA timezone string.
+ * Specifically converts legacy IDs like "Asia/Calcutta" into "India (IST)".
+ */
+export function getTimezoneDisplay(ianaZone: string): { city: string; label: string; full: string } {
+  if (!ianaZone) return { city: 'UTC', label: 'UTC', full: 'UTC' };
+
+  const normalized = ianaZone.trim();
+  if (normalized === 'Asia/Calcutta' || normalized === 'Asia/Kolkata') {
+    return { city: 'India', label: 'IST', full: 'India (IST • UTC+5:30)' };
+  }
+  if (normalized === 'Asia/Tokyo') {
+    return { city: 'Tokyo', label: 'JST', full: 'Tokyo (JST • UTC+9)' };
+  }
+  if (normalized === 'America/New_York') {
+    return { city: 'New York', label: 'EDT', full: 'New York (EDT • UTC-4)' };
+  }
+  if (normalized === 'America/Los_Angeles') {
+    return { city: 'Los Angeles', label: 'PDT', full: 'Los Angeles (PDT • UTC-7)' };
+  }
+  if (normalized === 'America/Chicago') {
+    return { city: 'Chicago', label: 'CDT', full: 'Chicago (CDT • UTC-5)' };
+  }
+  if (normalized === 'Europe/London') {
+    return { city: 'London', label: 'BST', full: 'London (BST • UTC+1)' };
+  }
+  if (normalized === 'Europe/Paris') {
+    return { city: 'Paris', label: 'CET', full: 'Paris (CET • UTC+2)' };
+  }
+  if (normalized === 'Asia/Seoul') {
+    return { city: 'Seoul', label: 'KST', full: 'Seoul (KST • UTC+9)' };
+  }
+  if (normalized === 'Australia/Sydney') {
+    return { city: 'Sydney', label: 'AEST', full: 'Sydney (AEST • UTC+10)' };
+  }
+  if (normalized === 'UTC') {
+    return { city: 'UTC', label: 'UTC', full: 'UTC (Coordinated Universal Time)' };
+  }
+
+  const cleanCity = normalized.split('/').pop()?.replace(/_/g, ' ') || normalized;
+  return { city: cleanCity, label: cleanCity, full: normalized };
+}
+

@@ -3,13 +3,19 @@ import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CelestialCanvas } from '@/components/ui/CelestialCanvas';
+import { SplashScreen } from '@/components/ui/SplashScreen';
 
 export const metadata: Metadata = {
-  title: 'ChronoAnime - Anime Release Intelligence & Live Schedule',
+  title: 'NimePulse - Anime Release Intelligence & Live Schedule',
   description:
-    'Production-grade personal anime release tracker with accurate live episode countdowns, honest certainty states, and automated synchronization.',
+    'Next-generation personal anime release intelligence platform with live broadcast countdowns, honest certainty telemetry, and automated synchronization.',
   icons: {
-    icon: '/favicon.ico'
+    icon: [
+      { url: '/logo-icon.png', href: '/logo-icon.png' },
+      { url: '/icon.png', href: '/icon.png' }
+    ],
+    shortcut: '/logo-icon.png',
+    apple: '/logo-icon.png'
   }
 };
 
@@ -21,6 +27,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
+        {/* Splash loading screen for initial session entry */}
+        <SplashScreen />
+
         {/* Dynamic Celestial Particle Canvas in background */}
         <CelestialCanvas />
 

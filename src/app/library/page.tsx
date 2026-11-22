@@ -9,11 +9,14 @@ import { CountdownClock } from '@/components/ui/CountdownClock';
 import { CertaintyPill } from '@/components/ui/CertaintyPill';
 import { EditTrackModal } from '@/components/library/EditTrackModal';
 import { ImportExportModal } from '@/components/library/ImportExportModal';
+import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
+import { SkeletonCard } from '@/components/ui/Skeleton';
 import {
   Bookmark,
   Plus,
   Edit2,
   Download,
+  Share2,
   Search,
   ArrowUpDown,
   Star,
@@ -34,6 +37,8 @@ export default function LibraryPage() {
   const [selectedRecord, setSelectedRecord] = useState<UserTrackingRecord | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [userId, setUserId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchLibrary = async () => {
@@ -42,6 +47,7 @@ export default function LibraryPage() {
       const res = await fetch('/api/library');
       const data = await res.json();
       setLibrary(data.library || []);
+      if (data.userId) setUserId(data.userId);
     } catch (err) {
       console.error('Failed to load library:', err);
     } finally {
@@ -143,13 +149,23 @@ export default function LibraryPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsBackupModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-all cursor-pointer self-start sm:self-auto shadow-sm"
-        >
-          <Download className="w-4 h-4 text-cyan-400" />
-          <span>Export / Import Backup</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            onClick={() => setIsShareModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-space font-semibold transition-all cursor-pointer shadow-md shadow-indigo-600/20"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Share Library</span>
+          </button>
+
+          <button
+            onClick={() => setIsBackupModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-all cursor-pointer shadow-sm"
+          >
+            <Download className="w-4 h-4 text-cyan-400" />
+            <span>Export / Import</span>
+          </button>
+        </div>
       </div>
 
       {/* Holographic Telemetry Metrics */}
@@ -406,6 +422,14 @@ export default function LibraryPage() {
         isOpen={isBackupModalOpen}
         onClose={() => setIsBackupModalOpen(false)}
         onImportComplete={() => fetchLibrary()}
+      />
+
+      {/* Share Library Modal */}
+      <ShareLibraryModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        userId={userId}
+        totalTracked={totalTracked}
       />
     </div>
   );

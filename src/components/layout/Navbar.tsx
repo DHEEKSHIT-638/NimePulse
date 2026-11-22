@@ -19,6 +19,7 @@ import {
 import { SearchModal } from '../search/SearchModal';
 import { NotificationDrawer } from '../notifications/NotificationDrawer';
 import { useAiringAlerts } from '@/hooks/useAiringAlerts';
+import { getTimezoneDisplay } from '@/lib/domain/timezone';
 import clsx from 'clsx';
 
 export function Navbar() {
@@ -29,6 +30,7 @@ export function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [currentTimezone, setCurrentTimezone] = useState('UTC');
+  const tzDisplay = getTimezoneDisplay(currentTimezone);
 
   const fetchUnread = async () => {
     try {
@@ -96,29 +98,18 @@ export function Navbar() {
         <div className="glass-dock rounded-2xl px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 sm:gap-4 transition-all">
           {/* Logo Brand */}
           <div className="flex items-center gap-5 sm:gap-7">
-            <Link href="/schedule" className="flex items-center gap-2.5 group">
-              <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-cyan-400 p-[1px] shadow-lg shadow-indigo-600/30 group-hover:scale-105 transition-all">
-                <div className="w-full h-full bg-[#090C15] rounded-[11px] flex items-center justify-center">
-                  <div className="relative flex items-center justify-center">
-                    <Radio className="w-4 h-4 text-cyan-400 group-hover:rotate-12 transition-transform duration-300" />
-                    <span className="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                  </div>
-                </div>
+            <Link href="/schedule" className="flex items-center gap-3 group">
+              <div className="relative h-8 sm:h-9 w-auto flex items-center">
+                <img
+                  src="/logo-full.png"
+                  alt="NimePulse Logo"
+                  className="h-7 sm:h-8 w-auto object-contain drop-shadow-[0_0_12px_rgba(6,182,212,0.35)] group-hover:scale-105 transition-transform"
+                />
               </div>
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                  <span className="font-syne font-extrabold text-base tracking-tight text-white flex items-center">
-                    CHRONO<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400">ANIME</span>
-                  </span>
-                  <span className="hidden sm:inline-flex items-center gap-1 text-[9px] font-mono-numbers px-1.5 py-0.5 rounded-full bg-cyan-950/70 text-cyan-300 border border-cyan-800/60">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                    RADAR
-                  </span>
-                </div>
-                <span className="text-[9px] text-slate-400 font-mono-numbers tracking-widest uppercase">
-                  新東京・天体時計
-                </span>
-              </div>
+              <span className="hidden sm:inline-flex items-center gap-1 text-[9px] font-mono-numbers px-1.5 py-0.5 rounded-full bg-cyan-950/70 text-cyan-300 border border-cyan-800/60 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                RADAR
+              </span>
             </Link>
 
             {/* Desktop Navigation Links */}
@@ -164,11 +155,11 @@ export function Navbar() {
             {/* Timezone pill */}
             <Link
               href="/settings"
-              title={`Current active timezone: ${currentTimezone}. Click to configure.`}
+              title={`Active broadcast timezone: ${tzDisplay.full}. Click to configure.`}
               className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-cyan-300 text-xs font-mono-numbers transition-colors"
             >
               <Globe className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="truncate max-w-[100px]">{currentTimezone.split('/').pop()?.replace('_', ' ')}</span>
+              <span className="truncate max-w-[130px]">{tzDisplay.city} ({tzDisplay.label})</span>
             </Link>
 
             {/* Manual Sync Trigger */}

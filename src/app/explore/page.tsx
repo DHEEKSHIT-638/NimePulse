@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { AnimeWork } from '@/lib/types/anime';
 import { AnimeCard } from '@/components/anime/AnimeCard';
+import { SkeletonGrid } from '@/components/ui/Skeleton';
 import { ExploreCategory } from '@/lib/providers/types';
 import {
   Compass,
@@ -225,14 +226,7 @@ export default function ExplorePage() {
 
       {/* Anime Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 15 }).map((_, i) => (
-            <div
-              key={i}
-              className="glass-panel rounded-2xl overflow-hidden aspect-[3/4.5] animate-pulse bg-white/[0.02] border-white/[0.06]"
-            />
-          ))}
-        </div>
+        <SkeletonGrid count={12} />
       ) : filteredAnime.length === 0 ? (
         <div className="text-center py-20 glass-panel rounded-3xl border border-white/[0.08] relative overflow-hidden shadow-2xl">
           <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">無</span>

@@ -86,7 +86,11 @@ export default function SettingsPage() {
     );
   }
 
+  const [showDevLogs, setShowDevLogs] = useState(false);
+
   const timezones = [
+    { label: 'Asia/Kolkata (India Standard Time / IST • UTC+5:30)', value: 'Asia/Kolkata' },
+    { label: 'Asia/Calcutta (India Standard Time / IST • UTC+5:30)', value: 'Asia/Calcutta' },
     { label: 'Asia/Tokyo (Japan Standard Time / JST)', value: 'Asia/Tokyo' },
     { label: 'America/New_York (Eastern Time / EDT)', value: 'America/New_York' },
     { label: 'America/Chicago (Central Time / CDT)', value: 'America/Chicago' },
@@ -238,12 +242,18 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* 4. Background Sync & Provenance Monitor */}
+        {/* 4. Automated Background Synchronization */}
         <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
               <Database className="w-5 h-5 text-indigo-400" />
-              <h3>Upstream Sync Engine Diagnostics</h3>
+              <div>
+                <h3>Automated Release Synchronization</h3>
+                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-space font-normal mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Schedules Up to Date</span>
+                </div>
+              </div>
             </div>
             <Button
               variant="primary"
@@ -252,44 +262,57 @@ export default function SettingsPage() {
               onClick={handleManualSync}
               isLoading={isSyncing}
             >
-              Trigger Full Sync Now
+              Sync Library Now
             </Button>
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed font-space">
-            The platform refreshes release timestamps against upstream provider APIs (AniList & Kitsu) with idempotent concurrency locking and change detection.
+            NimePulse automatically checks for rescheduled episodes, delay warnings, and official season total announcements in the background so your countdowns never drift.
           </p>
 
-          <div className="space-y-2">
-            <div className="text-xs font-space font-semibold text-slate-300">Recent Sync Audit Logs:</div>
-            {syncLogs.length === 0 ? (
-              <div className="text-xs text-slate-500 py-6 text-center font-space">
-                No synchronization jobs recorded yet.
-              </div>
-            ) : (
-              <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1 font-mono-numbers text-[11px]">
-                {syncLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-2.5 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between gap-3 text-slate-300"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={clsx(
-                          'w-2 h-2 rounded-full',
-                          log.status === 'SUCCESS' && 'bg-emerald-400',
-                          log.status === 'UNCHANGED' && 'bg-slate-500',
-                          log.status === 'FAILED' && 'bg-rose-400'
-                        )}
-                      />
-                      <span className="font-semibold text-slate-200">{log.animeId}</span>
-                      <span className="text-slate-500">via {log.source}</span>
-                    </div>
-                    <div className="text-slate-400">
-                      {log.executionTimeMs}ms • {new Date(log.createdAt).toLocaleTimeString()}
-                    </div>
+          {/* Collapsible Developer Diagnostics */}
+          <div className="pt-2 border-t border-white/[0.06]">
+            <button
+              type="button"
+              onClick={() => setShowDevLogs(!showDevLogs)}
+              className="text-xs text-slate-500 hover:text-slate-300 font-mono-numbers flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <span>{showDevLogs ? '[-] Hide' : '[+] Show'} Upstream Sync Diagnostics & Latency Logs (Advanced)</span>
+            </button>
+
+            {showDevLogs && (
+              <div className="mt-3 space-y-2 animate-fade-in">
+                <div className="text-xs font-space font-semibold text-slate-400">Recent API Audit Trails:</div>
+                {syncLogs.length === 0 ? (
+                  <div className="text-xs text-slate-500 py-4 text-center font-space">
+                    No synchronization jobs recorded yet.
                   </div>
-                ))}
+                ) : (
+                  <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1 font-mono-numbers text-[11px]">
+                    {syncLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="p-2.5 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between gap-3 text-slate-300"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={clsx(
+                              'w-2 h-2 rounded-full',
+                              log.status === 'SUCCESS' && 'bg-emerald-400',
+                              log.status === 'UNCHANGED' && 'bg-slate-500',
+                              log.status === 'FAILED' && 'bg-rose-400'
+                            )}
+                          />
+                          <span className="font-semibold text-slate-200">{log.animeId}</span>
+                          <span className="text-slate-500">via {log.source}</span>
+                        </div>
+                        <div className="text-slate-400">
+                          {log.executionTimeMs}ms • {new Date(log.createdAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

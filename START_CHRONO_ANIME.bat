@@ -1,10 +1,10 @@
 @echo off
-title ChronoAnime Release Intelligence Platform
+title NimePulse Release Intelligence Platform
 color 0B
 cd /d "%~dp0"
 
 echo ======================================================================
-echo           CHRONOANIME - RELEASE INTELLIGENCE PLATFORM
+echo           NIMEPULSE - ANIME RELEASE INTELLIGENCE PLATFORM
 echo ======================================================================
 echo.
 echo [*] Checking runtime environment...
@@ -33,13 +33,13 @@ if not exist ".next" (
 :: Check if server is already running on port 3000
 netstat -ano | findstr :3000 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% equ 0 (
-    echo [*] Server is already running on http://localhost:3000
+    echo [*] NimePulse server is already running on http://localhost:3000
     echo [*] Opening your browser...
     start http://localhost:3000
     exit /b 0
 )
 
-echo [*] Starting ChronoAnime server on http://localhost:3000...
+echo [*] Starting NimePulse server on http://localhost:3000...
 echo [*] Opening default web browser in 3 seconds...
 
 :: Launch browser in background after short delay
@@ -47,10 +47,3 @@ start /b cmd /c "timeout /t 3 /nobreak >nul && start http://localhost:3000"
 
 :: Start the Next.js server
 call npx next start -p 3000
-
-if %ERRORLEVEL% neq 0 (
-    echo [!] Server exited with an error. Falling back to development mode...
-    call npx next dev -p 3000
-)
-
-pause
