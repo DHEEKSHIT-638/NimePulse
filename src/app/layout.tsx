@@ -11,11 +11,13 @@ export const metadata: Metadata = {
     'Next-generation personal anime release intelligence platform with live broadcast countdowns, honest certainty telemetry, and automated synchronization.',
   icons: {
     icon: [
-      { url: '/logo-icon.png', href: '/logo-icon.png' },
-      { url: '/icon.png', href: '/icon.png' }
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/logo-icon.png', sizes: '512x512', type: 'image/png' }
     ],
-    shortcut: '/logo-icon.png',
-    apple: '/logo-icon.png'
+    shortcut: '/favicon-32x32.png',
+    apple: '/apple-touch-icon.png'
   }
 };
 

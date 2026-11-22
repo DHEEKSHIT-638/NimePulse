@@ -25,6 +25,7 @@ export default function SettingsPage() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showDevLogs, setShowDevLogs] = useState(false);
 
   const fetchSettingsAndLogs = async () => {
     try {
@@ -80,13 +81,16 @@ export default function SettingsPage() {
 
   if (!settings) {
     return (
-      <div className="glass-panel rounded-3xl p-12 text-center text-slate-400 font-space">
-        Loading preferences & telemetry...
+      <div className="max-w-4xl mx-auto space-y-8 animate-fade-in py-4">
+        <div className="h-20 rounded-2xl bg-white/[0.04] border border-white/[0.08] animate-pulse" />
+        <div className="space-y-6">
+          <div className="h-36 rounded-3xl bg-white/[0.03] border border-white/[0.08] animate-pulse" />
+          <div className="h-44 rounded-3xl bg-white/[0.03] border border-white/[0.08] animate-pulse" />
+          <div className="h-56 rounded-3xl bg-white/[0.03] border border-white/[0.08] animate-pulse" />
+        </div>
       </div>
     );
   }
-
-  const [showDevLogs, setShowDevLogs] = useState(false);
 
   const timezones = [
     { label: 'Asia/Kolkata (India Standard Time / IST • UTC+5:30)', value: 'Asia/Kolkata' },
