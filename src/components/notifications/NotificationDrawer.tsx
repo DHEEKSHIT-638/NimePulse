@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { AppNotification } from '@/lib/types/schedule';
-import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar, Radio } from 'lucide-react';
+import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar, Radio, BellRing, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
 
 interface NotificationDrawerProps {
@@ -14,6 +14,7 @@ interface NotificationDrawerProps {
 export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: NotificationDrawerProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
 
   const fetchNotifications = async () => {
     setIsLoading(true);
@@ -29,10 +30,23 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setPermissionStatus(Notification.permission);
+    } else {
+      setPermissionStatus('unsupported');
+    }
+
     if (isOpen) {
       fetchNotifications();
     }
   }, [isOpen]);
+
+  const requestDesktopPermission = async () => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      const result = await Notification.requestPermission();
+      setPermissionStatus(result);
+    }
+  };
 
   const markAllRead = async () => {
     try {
@@ -96,6 +110,29 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
             </button>
           </div>
         </div>
+
+        {/* Desktop Notification Banner */}
+        {permissionStatus === 'default' && (
+          <div className="p-3 mx-4 mt-3 rounded-2xl bg-gradient-to-r from-indigo-950/60 to-cyan-950/40 border border-cyan-500/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-200 font-space">
+              <BellRing className="w-4 h-4 text-cyan-400 shrink-0 animate-bounce" />
+              <span>Enable desktop alerts for airing episodes</span>
+            </div>
+            <button
+              onClick={requestDesktopPermission}
+              className="px-2.5 py-1 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-[11px] font-bold font-space shrink-0 transition-colors cursor-pointer"
+            >
+              Enable
+            </button>
+          </div>
+        )}
+
+        {permissionStatus === 'granted' && (
+          <div className="px-4 pt-3 flex items-center gap-1.5 text-[11px] font-space text-emerald-400">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Desktop alerts enabled for upcoming episodes</span>
+          </div>
+        )}
 
         {/* Content list */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">

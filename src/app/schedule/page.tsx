@@ -68,7 +68,8 @@ export default function SchedulePage() {
     })
     .filter((day) => {
       if (filterMode === 'TODAY') return day.isToday;
-      return day.events.length > 0;
+      if (filterMode === 'DELAYED') return day.events.length > 0;
+      return true; // Keep all 7 calendar days visible
     });
 
   // Find next imminent upcoming episode across all days

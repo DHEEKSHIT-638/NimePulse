@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord } from '@/lib/types/library';
+import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 
 export async function POST(request: NextRequest) {
   try {
+    const { userId, isNew } = getOrCreateUserId(request);
     const json = await request.json();
     if (!json.library || !Array.isArray(json.library)) {
       return NextResponse.json(
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
 
       const record: UserTrackingRecord = {
         id: `track-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        userId: 'local_user',
+        userId,
         animeId: item.animeId,
         status: item.status || 'WATCHING',
         episodesWatched: Number(item.episodesWatched) || 0,
@@ -48,14 +50,17 @@ export async function POST(request: NextRequest) {
     }
 
     if (json.settings && typeof json.settings === 'object') {
-      db.settings.update('local_user', json.settings);
+      db.settings.update(userId, json.settings);
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       importedCount,
-      totalInLibrary: db.library.getAll('local_user').length
+      totalInLibrary: db.library.getAll(userId).length,
+      userId
     });
+
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
     console.error('[API /api/import] POST Error:', error);
     return NextResponse.json(

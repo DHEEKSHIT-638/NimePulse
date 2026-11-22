@@ -36,6 +36,10 @@ export class AnimeDatabase {
     this.data = this.load();
   }
 
+  public getRawData(): DatabaseSchema {
+    return this.data;
+  }
+
   private load(): DatabaseSchema {
     try {
       const dir = path.dirname(this.filePath);

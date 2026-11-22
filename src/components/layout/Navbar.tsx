@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SearchModal } from '../search/SearchModal';
 import { NotificationDrawer } from '../notifications/NotificationDrawer';
+import { useAiringAlerts } from '@/hooks/useAiringAlerts';
 import clsx from 'clsx';
 
 export function Navbar() {
@@ -38,6 +39,9 @@ export function Navbar() {
       // Ignore background fetch error
     }
   };
+
+  // Monitor tracked anime and alert if airing today
+  useAiringAlerts(fetchUnread);
 
   const fetchSettings = async () => {
     try {

@@ -132,4 +132,71 @@ describe('API Route Logic & Integration Handlers', () => {
       fs.unlinkSync(path.resolve(process.cwd(), 'data/test_import_db.json'));
     }
   });
+
+  it('ensures multi-user library and settings isolation for anonymous deployed sessions', () => {
+    const userA = 'usr_alice_123';
+    const userB = 'usr_bob_456';
+
+    // Alice tracks Apothecary Diaries
+    db.library.upsert({
+      id: 'alice-track-1',
+      userId: userA,
+      animeId: 'al-195516',
+      status: 'WATCHING',
+      episodesWatched: 5,
+      userScore: 9,
+      notes: 'Alice notes',
+      startedAt: null,
+      completedAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+
+    // Bob tracks One Piece
+    db.library.upsert({
+      id: 'bob-track-1',
+      userId: userB,
+      animeId: 'al-21',
+      status: 'PLANNING',
+      episodesWatched: 0,
+      userScore: null,
+      notes: 'Bob notes',
+      startedAt: null,
+      completedAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+
+    // Verify isolation
+    const aliceLibrary = db.library.getAll(userA);
+    const bobLibrary = db.library.getAll(userB);
+
+    expect(aliceLibrary.length).toBe(1);
+    expect(aliceLibrary[0].animeId).toBe('al-195516');
+    expect(aliceLibrary[0].episodesWatched).toBe(5);
+
+    expect(bobLibrary.length).toBe(1);
+    expect(bobLibrary[0].animeId).toBe('al-21');
+    expect(bobLibrary[0].status).toBe('PLANNING');
+
+    // Setting isolation
+    db.settings.update(userA, { preferredTimezone: 'Asia/Tokyo' });
+    db.settings.update(userB, { preferredTimezone: 'America/New_York' });
+
+    expect(db.settings.get(userA).preferredTimezone).toBe('Asia/Tokyo');
+    expect(db.settings.get(userB).preferredTimezone).toBe('America/New_York');
+  });
+
+  it('supports exploring trending, airing now, and genre filtered anime', async () => {
+    const trending = await aggregator.getExplore({ category: 'trending' });
+    expect(trending.length).toBeGreaterThan(0);
+
+    const airing = await aggregator.getExplore({ category: 'airing_now' });
+    expect(airing.length).toBeGreaterThan(0);
+    expect(airing.every((a) => a.status === 'RELEASING')).toBe(true);
+
+    const action = await aggregator.getExplore({ category: 'trending', genre: 'Action' });
+    expect(action.length).toBeGreaterThan(0);
+    expect(action.every((a) => a.genres.includes('Action'))).toBe(true);
+  });
 });

@@ -7,7 +7,7 @@ import {
   AnimeRelation,
   ExternalStreamingLink
 } from '../types/anime';
-import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions } from './types';
+import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions, ProviderExploreOptions } from './types';
 
 const ANILIST_URL = process.env.ANILIST_API_URL || 'https://graphql.anilist.co';
 
@@ -324,8 +324,11 @@ export class AniListProvider implements AnimeProvider {
 
   public async getAiringSchedule(options: ProviderScheduleOptions): Promise<AnimeWork[]> {
     const query = `
-      query GetScheduleRange($start: Int, $end: Int) {
-        Page(page: 1, perPage: 50) {
+      query GetScheduleRange($start: Int, $end: Int, $page: Int) {
+        Page(page: $page, perPage: 100) {
+          pageInfo {
+            hasNextPage
+          }
           airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
             id
             episode
@@ -338,23 +341,33 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const data = await this.fetchGraphQL(query, {
-      start: options.startUnix,
-      end: options.endUnix
-    });
-
-    const schedules = data?.Page?.airingSchedules || [];
     const mediaMap = new Map<number, any>();
 
-    for (const schedule of schedules) {
-      if (schedule.media && !mediaMap.has(schedule.media.id)) {
-        // Set the specific schedule instance as nextAiringEpisode
-        schedule.media.nextAiringEpisode = {
-          episode: schedule.episode,
-          airingAt: schedule.airingAt,
-          timeUntilAiring: schedule.airingAt - Math.floor(Date.now() / 1000)
-        };
-        mediaMap.set(schedule.media.id, schedule.media);
+    // Fetch up to 2 pages (up to 200 episodes, ensuring all 7 days are fully populated)
+    for (let page = 1; page <= 2; page++) {
+      try {
+        const data = await this.fetchGraphQL(query, {
+          start: options.startUnix,
+          end: options.endUnix,
+          page
+        });
+
+        const schedules = data?.Page?.airingSchedules || [];
+        for (const schedule of schedules) {
+          if (schedule.media && !mediaMap.has(schedule.media.id)) {
+            schedule.media.nextAiringEpisode = {
+              episode: schedule.episode,
+              airingAt: schedule.airingAt,
+              timeUntilAiring: schedule.airingAt - Math.floor(Date.now() / 1000)
+            };
+            mediaMap.set(schedule.media.id, schedule.media);
+          }
+        }
+
+        if (!data?.Page?.pageInfo?.hasNextPage) break;
+      } catch (err) {
+        console.warn(`[AniListProvider] Airing schedule page ${page} error:`, err);
+        break;
       }
     }
 
@@ -377,6 +390,75 @@ export class AniListProvider implements AnimeProvider {
       year
     });
 
+    const items = data?.Page?.media || [];
+    return items.map(normalizeAniListMedia);
+  }
+
+  public async getExplore(options: ProviderExploreOptions): Promise<AnimeWork[]> {
+    let sortArray = ['TRENDING_DESC', 'POPULARITY_DESC'];
+    let statusFilter: string | undefined = undefined;
+
+    switch (options.category) {
+      case 'airing_now':
+        statusFilter = 'RELEASING';
+        sortArray = ['POPULARITY_DESC'];
+        break;
+      case 'popular':
+        sortArray = ['POPULARITY_DESC'];
+        break;
+      case 'top_rated':
+        sortArray = ['SCORE_DESC'];
+        break;
+      case 'upcoming':
+        statusFilter = 'NOT_YET_RELEASED';
+        sortArray = ['POPULARITY_DESC'];
+        break;
+      case 'trending':
+      default:
+        sortArray = ['TRENDING_DESC', 'POPULARITY_DESC'];
+        break;
+    }
+
+    const query = `
+      query GetExplore(
+        $page: Int,
+        $perPage: Int,
+        $sort: [MediaSort],
+        $status: MediaStatus,
+        $genre: String,
+        $format: MediaFormat,
+        $season: MediaSeason,
+        $seasonYear: Int
+      ) {
+        Page(page: $page, perPage: $perPage) {
+          media(
+            type: ANIME,
+            sort: $sort,
+            status: $status,
+            genre: $genre,
+            format: $format,
+            season: $season,
+            seasonYear: $seasonYear
+          ) {
+            ${MEDIA_FIELDS_FRAGMENT}
+          }
+        }
+      }
+    `;
+
+    const variables: Record<string, any> = {
+      page: options.page || 1,
+      perPage: options.limit || 25,
+      sort: sortArray
+    };
+
+    if (statusFilter) variables.status = statusFilter;
+    if (options.genre && options.genre !== 'ALL') variables.genre = options.genre;
+    if (options.format && options.format !== 'ALL') variables.format = options.format;
+    if (options.season && options.season !== 'ALL') variables.season = options.season.toUpperCase();
+    if (options.seasonYear) variables.seasonYear = options.seasonYear;
+
+    const data = await this.fetchGraphQL(query, variables);
     const items = data?.Page?.media || [];
     return items.map(normalizeAniListMedia);
   }

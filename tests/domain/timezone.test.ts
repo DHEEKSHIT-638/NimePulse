@@ -89,4 +89,21 @@ describe('Timezone & Broadcast Schedule Conversions', () => {
     expect(grouped[1].date).toBe('2026-10-24');
     expect(grouped[1].events.length).toBe(1);
   });
+
+  it('guarantees all 7 continuous days are constructed when ensureFullWeek is true', () => {
+    const grouped = groupEpisodesByDay([], 'Asia/Tokyo', true);
+    expect(grouped.length).toBe(7);
+
+    // Each day has dayName, formattedDate, and events array
+    for (const day of grouped) {
+      expect(day.date).toBeDefined();
+      expect(day.dayName).toBeDefined();
+      expect(day.formattedDate).toBeDefined();
+      expect(Array.isArray(day.events)).toBe(true);
+    }
+
+    // Exactly one day is marked as isToday
+    const todayCount = grouped.filter((d) => d.isToday).length;
+    expect(todayCount).toBe(1);
+  });
 });

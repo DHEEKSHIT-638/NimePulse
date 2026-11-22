@@ -2,21 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
+import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const statusParam = searchParams.get('status') as UserTrackingStatus | 'ALL' | null;
+  const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
 
-  const all = db.library.getAll('local_user');
+  const all = db.library.getAll(userId);
   const filtered = statusParam && statusParam !== 'ALL'
     ? all.filter((r) => r.status === statusParam)
     : all;
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     library: filtered,
-    count: filtered.length
+    count: filtered.length,
+    userId
   });
+
+  return isNew ? attachSessionCookie(res, userId) : res;
 }
 
 export async function POST(request: NextRequest) {
@@ -28,6 +33,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'animeId is required' }, { status: 400 });
     }
 
+    const { userId, isNew } = getOrCreateUserId(request);
     const db = getDatabase();
     const aggregator = getProviderAggregator();
 
@@ -40,12 +46,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const existing = db.library.get('local_user', animeId);
+    const existing = db.library.get(userId, animeId);
     const now = new Date().toISOString();
 
     const record: UserTrackingRecord = {
       id: existing ? existing.id : `track-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      userId: 'local_user',
+      userId,
       animeId,
       status: (status as UserTrackingStatus) || 'WATCHING',
       episodesWatched: Number(episodesWatched) || 0,
@@ -58,16 +64,20 @@ export async function POST(request: NextRequest) {
     };
 
     db.library.upsert(record);
-    const fullRecord = db.library.get('local_user', animeId);
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
-      record: fullRecord
+      record: {
+        ...record,
+        anime: anime || db.anime.get(animeId)
+      }
     });
+
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
-    console.error('[API /api/library] Error:', error);
+    console.error('[API /api/library] POST Error:', error);
     return NextResponse.json(
-      { error: 'Failed to add to library', message: error.message },
+      { error: 'Failed to update library', message: error.message },
       { status: 500 }
     );
   }

@@ -2,7 +2,7 @@ import { AnimeWork, EpisodeItem } from '../types/anime';
 import { AniListProvider } from './anilist';
 import { KitsuProvider } from './kitsu';
 import { MOCK_ANIME_CATALOG } from './mockCatalog';
-import { ProviderScheduleOptions, ProviderSearchOptions } from './types';
+import { ProviderExploreOptions, ProviderScheduleOptions, ProviderSearchOptions } from './types';
 
 export interface AggregatorOptions {
   offlineFallbackOnly?: boolean;
@@ -119,6 +119,37 @@ export class ProviderAggregator {
     }
 
     return MOCK_ANIME_CATALOG;
+  }
+
+  public async getExplore(options: ProviderExploreOptions): Promise<AnimeWork[]> {
+    if (this.options.offlineFallbackOnly) {
+      return this.filterMockCatalog(options);
+    }
+
+    try {
+      const results = await this.anilist.getExplore(options);
+      if (results.length > 0) return results;
+    } catch (err) {
+      console.warn('[ProviderAggregator] AniList explore failed, falling back to mock catalog:', err);
+    }
+
+    return this.filterMockCatalog(options);
+  }
+
+  private filterMockCatalog(options: ProviderExploreOptions): AnimeWork[] {
+    let list = [...MOCK_ANIME_CATALOG];
+    if (options.category === 'airing_now') {
+      list = list.filter((a) => a.status === 'RELEASING');
+    } else if (options.category === 'upcoming') {
+      list = list.filter((a) => a.status === 'NOT_YET_RELEASED');
+    }
+    if (options.genre && options.genre !== 'ALL') {
+      list = list.filter((a) => a.genres.includes(options.genre!));
+    }
+    if (options.format && options.format !== 'ALL') {
+      list = list.filter((a) => a.format === options.format);
+    }
+    return list;
   }
 
   private searchMockCatalog(query: string): AnimeWork[] {

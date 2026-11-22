@@ -128,7 +128,7 @@ export class SyncEngine {
     }
   }
 
-  public async syncAllTracked(): Promise<SyncAllResult> {
+  public async syncAllTracked(userId?: string): Promise<SyncAllResult> {
     if (this.locking) {
       return {
         success: false,
@@ -142,9 +142,25 @@ export class SyncEngine {
     const results: SyncSingleResult[] = [];
 
     try {
-      // Find all unique tracked anime
-      const allTracked = this.db.library.getAll('local_user');
-      const uniqueAnimeIds = Array.from(new Set(allTracked.map((t) => t.animeId)));
+      let uniqueAnimeIds: string[] = [];
+      if (userId) {
+        const tracked = this.db.library.getAll(userId);
+        uniqueAnimeIds = Array.from(new Set(tracked.map((t) => t.animeId)));
+      } else {
+        const allUsers = Object.keys(this.db.getRawData().library);
+        const set = new Set<string>();
+        for (const u of allUsers) {
+          for (const item of this.db.library.getAll(u)) {
+            set.add(item.animeId);
+          }
+        }
+        uniqueAnimeIds = Array.from(set);
+        if (uniqueAnimeIds.length === 0) {
+          // Fallback to local_user if no users registered yet
+          const localTracked = this.db.library.getAll('local_user');
+          uniqueAnimeIds = Array.from(new Set(localTracked.map((t) => t.animeId)));
+        }
+      }
 
       for (const animeId of uniqueAnimeIds) {
         const res = await this.syncSingle(animeId);
@@ -163,23 +179,27 @@ export class SyncEngine {
   }
 
   private notifyTrackers(animeId: string, animeTitle: string, changes: string[]): void {
-    const allTracked = this.db.library.getAll('local_user');
-    const isTracked = allTracked.some((t) => t.animeId === animeId);
+    const rawDb = this.db.getRawData();
+    const userIds = Object.keys(rawDb.library);
+    if (!userIds.includes('local_user')) userIds.push('local_user');
 
-    if (isTracked) {
-      const message = changes.join('; ');
-      const notif: AppNotification = {
-        id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        userId: 'local_user',
-        animeId,
-        animeTitle,
-        type: changes.some((c) => c.includes('delayed')) ? 'DELAY_ANNOUNCED' : 'SCHEDULE_CHANGE',
-        title: `Schedule Update: ${animeTitle}`,
-        message,
-        isRead: false,
-        createdAt: new Date().toISOString()
-      };
-      this.db.notifications.add(notif);
+    for (const u of userIds) {
+      const userTrack = this.db.library.get(u, animeId);
+      if (userTrack) {
+        const message = changes.join('; ');
+        const notif: AppNotification = {
+          id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          userId: u,
+          animeId,
+          animeTitle,
+          type: changes.some((c) => c.includes('delayed')) ? 'DELAY_ANNOUNCED' : 'SCHEDULE_CHANGE',
+          title: `Schedule Update: ${animeTitle}`,
+          message,
+          isRead: false,
+          createdAt: new Date().toISOString()
+        };
+        this.db.notifications.add(notif);
+      }
     }
   }
 }

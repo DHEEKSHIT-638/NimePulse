@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
-  const settings = db.settings.get('local_user');
-  return NextResponse.json({ settings });
+  const settings = db.settings.get(userId);
+  const res = NextResponse.json({ settings, userId });
+  return isNew ? attachSessionCookie(res, userId) : res;
 }
 
 export async function PATCH(request: NextRequest) {
   try {
+    const { userId, isNew } = getOrCreateUserId(request);
     const body = await request.json();
     const db = getDatabase();
-    const updated = db.settings.update('local_user', body);
-    return NextResponse.json({ success: true, settings: updated });
+    const updated = db.settings.update(userId, body);
+    const res = NextResponse.json({ success: true, settings: updated, userId });
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
     console.error('[API /api/settings] PATCH Error:', error);
     return NextResponse.json(

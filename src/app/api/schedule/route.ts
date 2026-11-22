@@ -3,11 +3,13 @@ import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { formatInTimezone, formatJST, groupEpisodesByDay } from '@/lib/domain/timezone';
 import { ScheduleEvent } from '@/lib/types/schedule';
+import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
-  const settings = db.settings.get('local_user');
+  const settings = db.settings.get(userId);
 
   const timezone = searchParams.get('timezone') || settings.preferredTimezone || 'UTC';
   const trackedOnly = searchParams.get('trackedOnly') === 'true';
@@ -15,12 +17,12 @@ export async function GET(request: NextRequest) {
   try {
     const aggregator = getProviderAggregator();
     const nowUnix = Math.floor(Date.now() / 1000);
-    // 7 days range: 1 day past, 7 days future
-    const startUnix = nowUnix - 86400;
+    // 7 days range: 12 hours past to 7 full days future
+    const startUnix = nowUnix - 43200;
     const endUnix = nowUnix + 86400 * 7;
 
     const scheduleAnime = await aggregator.getWeeklySchedule({ startUnix, endUnix });
-    const userLibrary = db.library.getAll('local_user');
+    const userLibrary = db.library.getAll(userId);
     const libraryMap = new Map(userLibrary.map((item) => [item.animeId, item]));
 
     const events: ScheduleEvent[] = [];
@@ -70,13 +72,17 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const grouped = groupEpisodesByDay(events, timezone);
+    // Pass ensureFullWeek = true so that all 7 consecutive days starting today exist
+    const grouped = groupEpisodesByDay(events, timezone, true);
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       days: grouped,
       totalEvents: events.length,
-      timezone
+      timezone,
+      userId
     });
+
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
     console.error('[API /api/schedule] Error:', error);
     return NextResponse.json(

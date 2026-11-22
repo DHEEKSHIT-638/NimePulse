@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: animeId } = await params;
+  const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
 
   try {
     const body = await request.json();
-    const existing = db.library.get('local_user', animeId);
+    const existing = db.library.get(userId, animeId);
 
     if (!existing) {
       return NextResponse.json({ error: 'Anime not in user library' }, { status: 404 });
@@ -34,6 +36,7 @@ export async function PATCH(
 
     const updated = {
       ...existing,
+      userId,
       episodesWatched: updatedEpisodes,
       status: updatedStatus,
       userScore: userScore !== undefined ? userScore : existing.userScore,
@@ -43,12 +46,14 @@ export async function PATCH(
     };
 
     db.library.upsert(updated);
-    const refreshed = db.library.get('local_user', animeId);
+    const refreshed = db.library.get(userId, animeId);
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       record: refreshed
     });
+
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
     console.error(`[API /api/library/${animeId}] PATCH Error:`, error);
     return NextResponse.json(
@@ -63,18 +68,21 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: animeId } = await params;
+  const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
 
   try {
-    const success = db.library.delete('local_user', animeId);
+    const success = db.library.delete(userId, animeId);
     if (!success) {
       return NextResponse.json({ error: 'Item not found in library' }, { status: 404 });
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       animeId
     });
+
+    return isNew ? attachSessionCookie(res, userId) : res;
   } catch (error: any) {
     console.error(`[API /api/library/${animeId}] DELETE Error:`, error);
     return NextResponse.json(

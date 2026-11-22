@@ -13,6 +13,18 @@ export interface ProviderScheduleOptions {
   endUnix: number;   // UTC seconds
 }
 
+export type ExploreCategory = 'trending' | 'airing_now' | 'popular' | 'top_rated' | 'upcoming';
+
+export interface ProviderExploreOptions {
+  category: ExploreCategory;
+  genre?: string;
+  format?: string;
+  season?: string;
+  seasonYear?: number;
+  page?: number;
+  limit?: number;
+}
+
 export interface AnimeProvider {
   name: 'anilist' | 'kitsu' | 'mock';
   search(options: ProviderSearchOptions): Promise<AnimeWork[]>;
@@ -20,4 +32,5 @@ export interface AnimeProvider {
   getEpisodes(animeId: string): Promise<EpisodeItem[]>;
   getAiringSchedule(options: ProviderScheduleOptions): Promise<AnimeWork[]>;
   getSeasonal(season: string, year: number): Promise<AnimeWork[]>;
+  getExplore?(options: ProviderExploreOptions): Promise<AnimeWork[]>;
 }
