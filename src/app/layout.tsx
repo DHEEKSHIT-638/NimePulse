@@ -1,14 +1,21 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CelestialCanvas } from '@/components/ui/CelestialCanvas';
 import { SplashScreen } from '@/components/ui/SplashScreen';
+import { PwaRegister } from '@/components/pwa/PwaRegister';
 
 export const metadata: Metadata = {
   title: 'NimePulse - Anime Release Intelligence & Live Schedule',
   description:
     'Next-generation personal anime release intelligence platform with live broadcast countdowns, honest certainty telemetry, and automated synchronization.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'NimePulse'
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -21,6 +28,15 @@ export const metadata: Metadata = {
   }
 };
 
+export const viewport: Viewport = {
+  themeColor: '#050608',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+  viewportFit: 'cover'
+};
+
 export default function RootLayout({
   children,
 }: {
@@ -29,6 +45,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
+        {/* PWA & Service Worker Mobile Native Handler */}
+        <PwaRegister />
+
         {/* Splash loading screen for initial session entry */}
         <SplashScreen />
 
@@ -41,8 +60,8 @@ export default function RootLayout({
         {/* Navigation Bar */}
         <Navbar />
 
-        {/* Main Application Container */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
+        {/* Main Application Container (with mobile bottom bar clearance) */}
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8 relative z-10">
           {children}
         </main>
 

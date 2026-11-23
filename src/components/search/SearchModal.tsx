@@ -20,31 +20,33 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
   const [didYouMean, setDidYouMean] = useState<string | null>(null);
   const [autoCorrected, setAutoCorrected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingTrending, setIsLoadingTrending] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Focus input on open and fetch trending if not already fetched
+  // Focus input on open and fetch trending once
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 50);
 
       if (trending.length === 0) {
-        setIsLoadingTrending(true);
         fetch('/api/anime/explore?category=trending&limit=6')
           .then((res) => res.json())
           .then((data) => {
             if (data.results) setTrending(data.results);
           })
-          .catch((err) => console.error('Failed to load trending search suggestions:', err))
-          .finally(() => setIsLoadingTrending(false));
+          .catch((err) => console.error('Failed to load trending search suggestions:', err));
       }
     } else {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
       setQuery('');
       setResults([]);
       setDidYouMean(null);
       setAutoCorrected(false);
+      setIsLoading(false);
     }
   }, [isOpen]);
 
@@ -59,10 +61,11 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Instant debounced search (150ms for ultra-responsive feel)
+  // Robust debounced search with request cancellation
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
+      if (abortControllerRef.current) abortControllerRef.current.abort();
       setResults([]);
       setDidYouMean(null);
       setAutoCorrected(false);
@@ -71,21 +74,37 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     }
 
     setIsLoading(true);
+
     const timer = setTimeout(async () => {
+      // Abort previous in-flight request to prevent race conditions
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       try {
-        const res = await fetch(`/api/anime/search?q=${encodeURIComponent(trimmed)}&limit=10`);
+        const res = await fetch(`/api/anime/search?q=${encodeURIComponent(trimmed)}&limit=10`, {
+          signal: controller.signal
+        });
         const data = await res.json();
         setResults(data.results || []);
         setDidYouMean(data.didYouMean || null);
         setAutoCorrected(Boolean(data.autoCorrected));
-      } catch (err) {
-        console.error('Search failed:', err);
+      } catch (err: any) {
+        if (err.name !== 'AbortError') {
+          console.error('Search failed:', err);
+        }
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
-    }, 150);
+    }, 260);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const handleQuickAdd = async (anime: AnimeWork) => {
@@ -112,8 +131,6 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
   };
 
   if (!isOpen) return null;
-
-  const displayedList = query ? results : trending;
 
   return (
     <div
@@ -151,13 +168,13 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
 
         {/* Results Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-          {/* Typo Correction Banner */}
+          {/* Typo Auto-Correction Banner */}
           {query && autoCorrected && didYouMean && (
-            <div className="p-3 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 text-xs font-space flex items-center justify-between shadow-sm">
+            <div className="p-3 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 text-xs font-space flex items-center justify-between shadow-sm animate-fade-in">
               <div className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-cyan-400 shrink-0" />
                 <span>
-                  Showing results for <strong className="text-white font-bold">{didYouMean}</strong> (searched for "<em>{query}</em>")
+                  Showing results for <strong className="text-white font-bold">{didYouMean}</strong> (auto-corrected from "<em>{query}</em>")
                 </span>
               </div>
             </div>
@@ -174,9 +191,27 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             </div>
           )}
 
-          {/* No results message */}
+          {/* Loading Skeletons while searching */}
+          {query && isLoading && (
+            <div className="space-y-2.5 py-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3.5 animate-pulse"
+                >
+                  <div className="w-12 h-16 rounded-xl bg-white/[0.05] shrink-0" />
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-40 rounded-md bg-white/[0.05]" />
+                    <div className="h-3 w-28 rounded-md bg-white/[0.03]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* No results message (only shown when done loading) */}
           {query && !isLoading && results.length === 0 && (
-            <div className="text-center py-12 text-slate-400">
+            <div className="text-center py-12 text-slate-400 animate-fade-in">
               <Search className="w-8 h-8 mx-auto text-slate-600 mb-2" />
               <p className="text-sm font-space font-bold text-white">No anime found for "{query}"</p>
               <p className="text-xs text-slate-400 mt-1 font-space">
@@ -185,86 +220,87 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             </div>
           )}
 
-          {/* Anime Items List */}
-          {displayedList.map((anime) => {
-            const isAdded = addedIds.has(anime.id);
-            const isAdding = addingId === anime.id;
+          {/* Anime Items List (either results or initial trending) */}
+          {(!query || (!isLoading && results.length > 0)) &&
+            (query ? results : trending).map((anime) => {
+              const isAdded = addedIds.has(anime.id);
+              const isAdding = addingId === anime.id;
 
-            return (
-              <div
-                key={anime.id}
-                className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/40 flex items-center justify-between gap-3 transition-all duration-200 group"
-              >
-                <Link
-                  href={`/anime/${anime.id}`}
-                  onClick={onClose}
-                  className="flex items-center gap-3.5 min-w-0 flex-1"
+              return (
+                <div
+                  key={anime.id}
+                  className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/40 flex items-center justify-between gap-3 transition-all duration-200 group"
                 >
-                  <img
-                    src={anime.coverImage.large}
-                    alt={anime.canonicalTitle}
-                    className="w-12 h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-medium bg-white/[0.05] border border-white/10 text-slate-300">
-                        {anime.format === 'MOVIE' ? (
-                          <Film className="w-3 h-3 text-cyan-400" />
-                        ) : (
-                          <Tv className="w-3 h-3 text-cyan-400" />
-                        )}
-                        {anime.format}
-                      </span>
-                      <span
-                        className={clsx(
-                          'px-2 py-0.5 rounded-md text-[10px] font-space font-medium',
-                          anime.status === 'RELEASING'
-                            ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-700/50'
-                            : 'bg-white/[0.04] text-slate-300 border border-white/10'
-                        )}
-                      >
-                        {anime.status}
-                      </span>
-                      <CertaintyPill certainty={anime.episodeCountCertainty} />
+                  <Link
+                    href={`/anime/${anime.id}`}
+                    onClick={onClose}
+                    className="flex items-center gap-3.5 min-w-0 flex-1"
+                  >
+                    <img
+                      src={anime.coverImage.large}
+                      alt={anime.canonicalTitle}
+                      className="w-12 h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-medium bg-white/[0.05] border border-white/10 text-slate-300">
+                          {anime.format === 'MOVIE' ? (
+                            <Film className="w-3 h-3 text-cyan-400" />
+                          ) : (
+                            <Tv className="w-3 h-3 text-cyan-400" />
+                          )}
+                          {anime.format}
+                        </span>
+                        <span
+                          className={clsx(
+                            'px-2 py-0.5 rounded-md text-[10px] font-space font-medium',
+                            anime.status === 'RELEASING'
+                              ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-700/50'
+                              : 'bg-white/[0.04] text-slate-300 border border-white/10'
+                          )}
+                        >
+                          {anime.status}
+                        </span>
+                        <CertaintyPill certainty={anime.episodeCountCertainty} />
+                      </div>
+                      <h3 className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
+                        {anime.canonicalTitle}
+                      </h3>
+                      <p className="text-xs text-slate-400 truncate font-space">
+                        {anime.titles.romaji}
+                        {anime.titles.native ? ` • ${anime.titles.native}` : ''}
+                      </p>
                     </div>
-                    <h3 className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
-                      {anime.canonicalTitle}
-                    </h3>
-                    <p className="text-xs text-slate-400 truncate font-space">
-                      {anime.titles.romaji}
-                      {anime.titles.native ? ` • ${anime.titles.native}` : ''}
-                    </p>
-                  </div>
-                </Link>
+                  </Link>
 
-                {/* Quick Add Action */}
-                <button
-                  onClick={() => handleQuickAdd(anime)}
-                  disabled={isAdded || isAdding}
-                  className={clsx(
-                    'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
-                    isAdded
-                      ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
-                      : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
-                  )}
-                >
-                  {isAdding ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : isAdded ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Tracked</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Track</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
+                  {/* Quick Add Action */}
+                  <button
+                    onClick={() => handleQuickAdd(anime)}
+                    disabled={isAdded || isAdding}
+                    className={clsx(
+                      'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
+                      isAdded
+                        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
+                        : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
+                    )}
+                  >
+                    {isAdding ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : isAdded ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Tracked</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Track</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
         </div>
       </div>
     </div>

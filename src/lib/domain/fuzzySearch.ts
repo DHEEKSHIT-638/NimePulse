@@ -57,7 +57,10 @@ export const POPULAR_ANIME_DICTIONARY: string[] = [
   'Sousou no Frieren',
   'Solo Leveling',
   'Death Note',
+  'Fullmetal Alchemist',
   'Fullmetal Alchemist: Brotherhood',
+  'Full Metal Alchemist',
+  'Hagane no Renkinjutsushi',
   'Chainsaw Man',
   'Steins;Gate',
   'Hunter x Hunter',
@@ -129,33 +132,62 @@ export interface TypoCorrectionMatch {
 }
 
 /**
- * Finds the closest matching anime title if similarity is above threshold (default 0.60).
+ * Finds the closest matching anime title with multi-strategy fuzzy matching:
+ * 1. Full string similarity
+ * 2. Space-free compressed sequence distance (e.g. "fall mutal arcemist" -> "fallmutalarcemist" vs "fullmetalalchemist")
+ * 3. Primary title prefix evaluation (e.g. before colons/subtitles)
+ * 4. Token-level best word alignment
  */
 export function findTypoCorrection(
   query: string,
   extraTitles: string[] = [],
-  minSimilarity = 0.58
+  minSimilarity = 0.55
 ): TypoCorrectionMatch | null {
   const normalizedQuery = query.toLowerCase().trim();
   if (!normalizedQuery || normalizedQuery.length < 3) return null;
 
+  const cleanQuery = normalizedQuery.replace(/[^a-z0-9]/g, '');
   const allCandidates = Array.from(new Set([...POPULAR_ANIME_DICTIONARY, ...extraTitles]));
+
   let bestCandidate: string | null = null;
   let highestSim = 0;
   let lowestDist = Infinity;
 
   for (const candidate of allCandidates) {
     const normCandidate = candidate.toLowerCase();
+    const cleanCandidate = normCandidate.replace(/[^a-z0-9]/g, '');
 
-    // Check full string similarity
-    const sim = stringSimilarity(normalizedQuery, normCandidate);
-    if (sim > highestSim) {
-      highestSim = sim;
+    // 1. Standard full string similarity
+    const fullSim = stringSimilarity(normalizedQuery, normCandidate);
+    if (fullSim > highestSim) {
+      highestSim = fullSim;
       bestCandidate = candidate;
       lowestDist = levenshteinDistance(normalizedQuery, normCandidate);
     }
 
-    // Also check token-level similarity (e.g. "naranto" matching the word "naruto" in "Naruto Shippuden")
+    // 2. Compressed no-space similarity (resolves typos like "fall mutal arcemist" -> "Fullmetal Alchemist")
+    if (cleanQuery.length >= 4 && cleanCandidate.length >= 4) {
+      const cleanSim = stringSimilarity(cleanQuery, cleanCandidate);
+      if (cleanSim > highestSim) {
+        highestSim = cleanSim;
+        bestCandidate = candidate;
+        lowestDist = levenshteinDistance(cleanQuery, cleanCandidate);
+      }
+
+      // Check prefix before subtitle colons or parens
+      const basePrefix = candidate.split(/[:(-]/)[0].trim();
+      const cleanPrefix = basePrefix.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (cleanPrefix.length >= 4 && cleanPrefix !== cleanCandidate) {
+        const prefixSim = stringSimilarity(cleanQuery, cleanPrefix);
+        if (prefixSim > highestSim) {
+          highestSim = prefixSim;
+          bestCandidate = basePrefix;
+          lowestDist = levenshteinDistance(cleanQuery, cleanPrefix);
+        }
+      }
+    }
+
+    // 3. Token-level matching for multi-word queries
     const words = normCandidate.split(/[\s:,\-_]+/);
     for (const word of words) {
       if (word.length >= 3) {

@@ -41,6 +41,13 @@ describe('Typo-Tolerant Fuzzy Search Engine', () => {
     expect(match?.correctedTitle).toBe('Solo Leveling');
   });
 
+  it('correctly matches multi-word severe typos like "fall mutal arcemist" -> "Fullmetal Alchemist"', () => {
+    const match = findTypoCorrection('fall mutal arcemist');
+    expect(match).not.toBeNull();
+    expect(match?.correctedTitle).toMatch(/Full\s*Metal Alchemist/i);
+    expect(match?.similarity).toBeGreaterThanOrEqual(0.7);
+  });
+
   it('returns null for completely unrecognized gibberish', () => {
     const match = findTypoCorrection('xyzqwrtyp987654');
     expect(match).toBeNull();

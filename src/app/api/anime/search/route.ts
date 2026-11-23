@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { getDatabase } from '@/lib/db';
-import { rankSearchResults } from '@/lib/domain/searchMatcher';
+import { rankSearchResults, scoreTitleMatch } from '@/lib/domain/searchMatcher';
 import { findTypoCorrection } from '@/lib/domain/fuzzySearch';
 
 export async function GET(request: NextRequest) {
@@ -16,28 +16,35 @@ export async function GET(request: NextRequest) {
   try {
     const aggregator = getProviderAggregator();
     const db = getDatabase();
+    const allKnown = db.anime.getAll().map((a) => a.canonicalTitle);
 
-    // 1. Initial search against upstream aggregator
+    // Check upfront for typo correction
+    const correction = findTypoCorrection(query, allKnown);
+    const hasHighConfidenceCorrection = Boolean(
+      correction &&
+      correction.similarity >= 0.68 &&
+      correction.correctedTitle.toLowerCase() !== query.toLowerCase()
+    );
+
     let results = await aggregator.search({ query, limit });
     let didYouMean: string | null = null;
     let autoCorrected = false;
 
-    // 2. If no results or very poor match, perform typo-correction & fuzzy lookup
-    if (results.length === 0) {
-      const allKnown = db.anime.getAll().map((a) => a.canonicalTitle);
-      const correction = findTypoCorrection(query, allKnown);
+    // Check if raw results have any strong title match
+    const hasStrongDirectMatch = results.some((r) => scoreTitleMatch(r, query).score >= 50);
 
-      if (correction && correction.correctedTitle.toLowerCase() !== query.toLowerCase()) {
-        const fuzzyResults = await aggregator.search({
-          query: correction.correctedTitle,
-          limit
-        });
+    // If no direct results OR raw results are low-relevance noise, apply typo auto-correction
+    if ((results.length === 0 || !hasStrongDirectMatch) && correction) {
+      const targetQuery = correction.correctedTitle;
+      const fuzzyResults = await aggregator.search({
+        query: targetQuery,
+        limit
+      });
 
-        if (fuzzyResults.length > 0) {
-          results = fuzzyResults;
-          didYouMean = correction.correctedTitle;
-          autoCorrected = true;
-        }
+      if (fuzzyResults.length > 0) {
+        results = fuzzyResults;
+        didYouMean = targetQuery;
+        autoCorrected = true;
       }
     }
 

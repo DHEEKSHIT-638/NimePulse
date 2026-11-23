@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SearchModal } from '../search/SearchModal';
 import { NotificationDrawer } from '../notifications/NotificationDrawer';
+import { MobileTabBar } from './MobileTabBar';
 import { useAiringAlerts } from '@/hooks/useAiringAlerts';
 import { getTimezoneDisplay } from '@/lib/domain/timezone';
 import clsx from 'clsx';
@@ -247,6 +248,9 @@ export function Navbar() {
         onClose={() => setIsNotifOpen(false)}
         onNotificationsChange={() => fetchUnread()}
       />
+
+      {/* Mobile Native Bottom Navigation Bar */}
+      <MobileTabBar onSearchOpen={() => setIsSearchOpen(true)} />
     </>
   );
 }
