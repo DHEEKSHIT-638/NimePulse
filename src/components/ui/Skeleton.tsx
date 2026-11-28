@@ -7,12 +7,12 @@ export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivEl
   return (
     <div
       className={clsx(
-        'animate-pulse rounded-xl bg-white/[0.06] border border-white/[0.04] relative overflow-hidden',
+        'animate-pulse rounded-xl bg-gradient-to-r from-indigo-500/[0.07] via-cyan-500/[0.06] to-white/[0.05] border border-white/[0.06] relative overflow-hidden',
         className
       )}
       {...props}
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent -translate-x-full animate-shimmer" />
+      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-300/[0.07] to-transparent -translate-x-full animate-shimmer" />
     </div>
   );
 }

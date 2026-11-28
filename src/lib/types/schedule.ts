@@ -1,10 +1,15 @@
-import { AnimeWork, ScheduleCertainty } from './anime';
+import { AnimeRelation, AnimeTitles, AnimeWork, ScheduleCertainty } from './anime';
 
 export interface ScheduleEvent {
   episodeId: string;
   animeId: string;
   animeTitle: string;
+  animeTitles?: AnimeTitles;
   animeCover: string;
+  accentColor?: string;
+  genres?: string[];
+  studios?: string[];
+  relations?: AnimeRelation[];
   format: string;
   episodeNumber: number;
   totalEpisodesAnnounced: number | null;

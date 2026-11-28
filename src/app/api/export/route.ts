@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const settings = db.settings.get(userId);
 
   const exportPayload = {
-    app: 'ChronoAnime',
+    app: 'NimePulse',
     version: 1,
     exportedAt: new Date().toISOString(),
     userId,
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const res = new NextResponse(JSON.stringify(exportPayload, null, 2), {
     headers: {
       'Content-Type': 'application/json',
-      'Content-Disposition': `attachment; filename="chronoanime_backup_${Date.now()}.json"`
+      'Content-Disposition': `attachment; filename="nimepulse_backup_${Date.now()}.json"`
     }
   });
 

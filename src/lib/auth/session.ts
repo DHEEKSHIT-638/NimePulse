@@ -1,26 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { isSafeIdentifier } from '../security/validators';
 
 export const SESSION_COOKIE_NAME = 'chrono_session_id';
 
 /**
- * Extracts or generates an anonymous user ID from the incoming request.
- * Allows multi-user isolation on public deployments without requiring registration.
+ * Extracts or generates an anonymous user ID from the incoming HTTP-only cookie.
+ * Allows `x-user-id` override only during automated test execution (`NODE_ENV === 'test'`).
  */
 export function getOrCreateUserId(request: NextRequest): { userId: string; isNew: boolean } {
-  // 1. Check custom header (useful for API clients/tests)
-  const headerUserId = request.headers.get('x-user-id');
-  if (headerUserId && headerUserId.trim().length > 0) {
-    return { userId: headerUserId.trim(), isNew: false };
+  if (process.env.NODE_ENV === 'test') {
+    const headerUserId = request.headers.get('x-user-id');
+    if (isSafeIdentifier(headerUserId)) {
+      return { userId: headerUserId.trim(), isNew: false };
+    }
   }
 
-  // 2. Check session cookie
+  // 1. Check validated session cookie
   const cookieUserId = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (cookieUserId && cookieUserId.trim().length > 0) {
+  if (isSafeIdentifier(cookieUserId)) {
     return { userId: cookieUserId.trim(), isNew: false };
   }
 
-  // 3. Generate a new anonymous user UUID
+  // 2. Generate a new cryptographically random anonymous user UUID
   const newUserId = `usr_${crypto.randomUUID()}`;
   return { userId: newUserId, isNew: true };
 }

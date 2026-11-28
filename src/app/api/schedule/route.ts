@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
-import { formatInTimezone, formatJST, groupEpisodesByDay } from '@/lib/domain/timezone';
+import { formatInTimezone, formatJST, getScheduleWeekWindow, groupEpisodesByDay } from '@/lib/domain/timezone';
+import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import { ScheduleEvent } from '@/lib/types/schedule';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import { isValidTimezone, safeErrorMessage } from '@/lib/security/validators';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -11,17 +13,24 @@ export async function GET(request: NextRequest) {
   const db = getDatabase();
   const settings = db.settings.get(userId);
 
-  const timezone = searchParams.get('timezone') || settings.preferredTimezone || 'UTC';
+  const requestedTz = searchParams.get('timezone');
+  const timezone = isValidTimezone(requestedTz)
+    ? requestedTz.trim()
+    : settings.preferredTimezone || 'UTC';
   const trackedOnly = searchParams.get('trackedOnly') === 'true';
+  const forceRefresh = searchParams.get('refresh') === '1';
 
   try {
     const aggregator = getProviderAggregator();
     const nowUnix = Math.floor(Date.now() / 1000);
-    // 7 days range: 12 hours past to 7 full days future
-    const startUnix = nowUnix - 43200;
-    const endUnix = nowUnix + 86400 * 7;
+    // Align query range cleanly to full 7 local calendar days [today 00:00 .. today+6 23:59:59]
+    const { startUnix, endUnix, startDateStr, endDateStr } = getScheduleWeekWindow(timezone);
 
-    const scheduleAnime = await aggregator.getWeeklySchedule({ startUnix, endUnix });
+    const scheduleAnime = await aggregator.getWeeklySchedule({
+      startUnix,
+      endUnix,
+      bypassCache: forceRefresh
+    });
     const userLibrary = db.library.getAll(userId);
     const libraryMap = new Map(userLibrary.map((item) => [item.animeId, item]));
 
@@ -41,6 +50,8 @@ export async function GET(request: NextRequest) {
       const localDate = formatInTimezone(airTime, timezone, 'yyyy-MM-dd');
       const localTime = formatInTimezone(airTime, timezone, 'HH:mm');
 
+      if (localDate < startDateStr || localDate > endDateStr) continue;
+
       let statusText = 'Upcoming';
       if (isOverdue) statusText = 'Airing Now / Verifying';
 
@@ -51,11 +62,13 @@ export async function GET(request: NextRequest) {
       events.push({
         episodeId: `ep-sched-${anime.id}-${anime.nextEpisode.episodeNumber}`,
         animeId: anime.id,
-        animeTitle:
-          settings.titleLanguage === 'english' && anime.titles.english
-            ? anime.titles.english
-            : anime.canonicalTitle,
-        animeCover: anime.coverImage.large,
+        animeTitle: resolveDisplayTitle(anime, settings.titleLanguage),
+        animeTitles: anime.titles,
+        animeCover: anime.coverImage.extraLarge || anime.coverImage.large,
+        accentColor: anime.coverImage.color,
+        genres: anime.genres,
+        studios: anime.studios,
+        relations: anime.relations,
         format: anime.format,
         episodeNumber: anime.nextEpisode.episodeNumber,
         totalEpisodesAnnounced: anime.episodesAnnounced,
@@ -75,18 +88,25 @@ export async function GET(request: NextRequest) {
     // Pass ensureFullWeek = true so that all 7 consecutive days starting today exist
     const grouped = groupEpisodesByDay(events, timezone, true);
 
-    const res = NextResponse.json({
-      days: grouped,
-      totalEvents: events.length,
-      timezone,
-      userId
-    });
+    const res = NextResponse.json(
+      {
+        days: grouped,
+        totalEvents: events.length,
+        timezone,
+        userId
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store'
+        }
+      }
+    );
 
     return isNew ? attachSessionCookie(res, userId) : res;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /api/schedule] Error:', error);
     return NextResponse.json(
-      { error: 'Failed to retrieve release schedule', message: error.message },
+      { error: 'Failed to retrieve release schedule', message: safeErrorMessage(error, 'Failed to retrieve release schedule') },
       { status: 500 }
     );
   }

@@ -41,6 +41,15 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const requestDesktopPermission = async () => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       const result = await Notification.requestPermission();
@@ -81,7 +90,10 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-md animate-fade-in">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-md animate-fade-in"
+    >
       <div
         className="w-full max-w-md bg-[#090C16] border-l border-white/10 h-full flex flex-col shadow-2xl relative z-10"
         onClick={(e) => e.stopPropagation()}

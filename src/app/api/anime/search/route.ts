@@ -3,13 +3,14 @@ import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { getDatabase } from '@/lib/db';
 import { rankSearchResults, scoreTitleMatch } from '@/lib/domain/searchMatcher';
 import { findTypoCorrection } from '@/lib/domain/fuzzySearch';
+import { safeErrorMessage, sanitizeIntRange, sanitizeText } from '@/lib/security/validators';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get('q') || '';
-  const limit = parseInt(searchParams.get('limit') || '15', 10);
+  const query = sanitizeText(searchParams.get('q') || '', 120);
+  const limit = sanitizeIntRange(searchParams.get('limit'), 1, 30, 15);
 
-  if (!query.trim()) {
+  if (!query) {
     return NextResponse.json({ results: [], count: 0 });
   }
 
@@ -69,10 +70,10 @@ export async function GET(request: NextRequest) {
         }
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /api/anime/search] Error:', error);
     return NextResponse.json(
-      { error: 'Failed to search anime', message: error.message },
+      { error: 'Failed to search anime', message: safeErrorMessage(error, 'Failed to search anime') },
       { status: 500 }
     );
   }

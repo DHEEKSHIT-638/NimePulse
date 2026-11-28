@@ -88,12 +88,31 @@ export interface ExternalStreamingLink {
   url: string;
 }
 
+export type AnimeRelationType =
+  | 'PREQUEL'
+  | 'SEQUEL'
+  | 'PARENT'
+  | 'SIDE_STORY'
+  | 'SPIN_OFF'
+  | 'ALTERNATIVE'
+  | 'SUMMARY'
+  | 'CHARACTER'
+  | 'COMPILATION'
+  | 'CONTAINS'
+  | 'OTHER';
+
 export interface AnimeRelation {
   id: string;
-  relationType: 'PREQUEL' | 'SEQUEL' | 'PARENT' | 'SIDE_STORY' | 'ALTERNATIVE' | 'SUMMARY' | 'OTHER';
+  relationType: AnimeRelationType;
   title: string;
+  titles?: Partial<AnimeTitles>;
   format: AnimeFormat;
   status: AiringStatus;
+  seasonYear?: number | null;
+  episodes?: number | null;
+  coverImage?: string | null;
+  accentColor?: string | null;
+  isDirectRelation?: boolean;
 }
 
 export interface AnimeWork {

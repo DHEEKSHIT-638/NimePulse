@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { isSafeIdentifier, safeErrorMessage } from '@/lib/security/validators';
 
 export async function GET(
   request: NextRequest,
@@ -7,15 +8,19 @@ export async function GET(
 ) {
   try {
     const { id: targetUserId } = await params;
-    if (!targetUserId) {
-      return NextResponse.json({ error: 'Missing user identifier' }, { status: 400 });
+    if (!isSafeIdentifier(targetUserId)) {
+      return NextResponse.json({ error: 'Invalid user identifier' }, { status: 400 });
     }
 
     const db = getDatabase();
-    const records = db.library.getAll(targetUserId);
-    const settings = db.settings.get(targetUserId);
+    if (!db.library.hasUser(targetUserId)) {
+      return NextResponse.json({ error: 'Shared library not found' }, { status: 404 });
+    }
 
-    // Compute public stats
+    const rawRecords = db.library.getAll(targetUserId);
+    // Strip private user notes before exposing public share view
+    const records = rawRecords.map(({ notes: _privateNotes, ...publicRecord }) => publicRecord);
+
     const totalAnime = records.length;
     const watchingCount = records.filter((r) => r.status === 'WATCHING').length;
     const completedCount = records.filter((r) => r.status === 'COMPLETED').length;
@@ -25,8 +30,6 @@ export async function GET(
     return NextResponse.json(
       {
         userId: targetUserId,
-        preferredTimezone: settings.preferredTimezone,
-        titleLanguage: settings.titleLanguage,
         stats: {
           totalAnime,
           watchingCount,
@@ -42,10 +45,10 @@ export async function GET(
         }
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /api/share/[id]] Error:', error);
     return NextResponse.json(
-      { error: 'Failed to retrieve shared library', message: error.message },
+      { error: 'Failed to retrieve shared library', message: safeErrorMessage(error, 'Failed to retrieve shared library') },
       { status: 500 }
     );
   }

@@ -1,46 +1,61 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { DayScheduleGroup, ScheduleEvent } from '@/lib/types/schedule';
+import React, { useState, useEffect, useCallback } from 'react';
+import { DayScheduleGroup } from '@/lib/types/schedule';
 import { ScheduleFilterBar } from '@/components/schedule/ScheduleFilterBar';
 import { DailyView } from '@/components/schedule/DailyView';
 import { WeeklyView } from '@/components/schedule/WeeklyView';
 import { SpotlightCarousel } from '@/components/schedule/SpotlightCarousel';
 import { SkeletonHero, SkeletonSchedule } from '@/components/ui/Skeleton';
-import { CertaintyPill } from '@/components/ui/CertaintyPill';
-import { Calendar, Radio, Sparkles, AlertTriangle, ArrowRight, Clock, Plus, Check } from 'lucide-react';
-import Link from 'next/link';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { Radio } from 'lucide-react';
 
 export default function SchedulePage() {
+  const { timezone, titleLanguage } = useSettings();
   const [days, setDays] = useState<DayScheduleGroup[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
   const [trackedOnly, setTrackedOnly] = useState(false);
-  const [selectedTimezone, setSelectedTimezone] = useState('UTC');
+  const [selectedTimezone, setSelectedTimezone] = useState<string>(timezone || 'UTC');
   const [filterMode, setFilterMode] = useState<'ALL' | 'TODAY' | 'DELAYED'>('ALL');
   const [viewMode, setViewMode] = useState<'timeline' | 'weekly'>('timeline');
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchSchedule = async () => {
-    setIsLoading(true);
-    try {
-      const url = `/api/schedule?timezone=${encodeURIComponent(selectedTimezone)}&trackedOnly=${trackedOnly}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      setDays(data.days || []);
-      setTotalEvents(data.totalEvents || 0);
-      if (data.timezone) {
-        setSelectedTimezone(data.timezone);
-      }
-    } catch (err) {
-      console.error('Failed to load schedule:', err);
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    if (timezone) {
+      setSelectedTimezone(timezone);
     }
-  };
+  }, [timezone]);
+
+  const fetchSchedule = useCallback(
+    async (forceRefresh = false) => {
+      setIsLoading(true);
+      try {
+        const url = `/api/schedule?timezone=${encodeURIComponent(selectedTimezone)}&trackedOnly=${trackedOnly}${forceRefresh ? '&refresh=1' : ''}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        const data = await res.json();
+        setDays(data.days || []);
+        setTotalEvents(data.totalEvents || 0);
+        if (data.timezone && !timezone) {
+          setSelectedTimezone(data.timezone);
+        }
+      } catch (err) {
+        console.error('Failed to load schedule:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [trackedOnly, selectedTimezone, titleLanguage, timezone]
+  );
 
   useEffect(() => {
-    fetchSchedule();
-  }, [trackedOnly, selectedTimezone]);
+    fetchSchedule(false);
+  }, [fetchSchedule]);
+
+  useEffect(() => {
+    const onRefresh = () => fetchSchedule(true);
+    window.addEventListener('nimepulse:refresh', onRefresh);
+    return () => window.removeEventListener('nimepulse:refresh', onRefresh);
+  }, [fetchSchedule]);
 
   // Handle tracking an anime directly from the schedule
   const handleTrackToggle = async (animeId: string) => {
@@ -50,7 +65,7 @@ export default function SchedulePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ animeId, status: 'WATCHING' })
       });
-      fetchSchedule();
+      fetchSchedule(false);
     } catch (err) {
       console.error('Failed to toggle tracking:', err);
     }
@@ -88,9 +103,9 @@ export default function SchedulePage() {
       {/* Page Heading & Status */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono-numbers uppercase tracking-widest mb-1">
+          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono uppercase tracking-widest mb-1">
             <Radio className="w-3.5 h-3.5 animate-pulse" />
-            <span>新東京 天体暦 • CELESTIAL BROADCAST RADAR</span>
+            <span>LIVE BROADCAST SCHEDULE</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-syne font-extrabold tracking-tight text-white flex items-center gap-3">
             <span>Release Intelligence Schedule</span>

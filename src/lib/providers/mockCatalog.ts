@@ -17,10 +17,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'RELEASING',
     synopsis: 'Maomao returns to the imperial court where poison, court politics, and hidden intrigues continue to challenge her deduction and herbal knowledge.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b195516.jpg',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx195516-MJpUZlOberqH.jpg',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx195516-MJpUZlOberqH.jpg',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx195516-MJpUZlOberqH.jpg',
       color: '#06b6d4'
     },
-    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/195516-banner.jpg',
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/195516-B5M0cPaQbQXI.jpg',
     genres: ['Mystery', 'Drama', 'Historical'],
     studios: ['TOHO animation STUDIO', 'OLM'],
     episodesAnnounced: 12,
@@ -170,10 +172,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'RELEASING',
     synopsis: 'Monkey D. Luffy sets sail with his crew on the Grand Line to discover Gol D. Roger supreme treasure and claim the title of Pirate King.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b21-Ys4Rgzp2qEtG.png',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx21-ELSYx3yMPcKM.jpg',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx21-ELSYx3yMPcKM.jpg',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx21-ELSYx3yMPcKM.jpg',
       color: '#f59e0b'
     },
-    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/21-wf37VakJSpdH.jpg',
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/21-wf37VakJmZqs.jpg',
     genres: ['Action', 'Adventure', 'Comedy', 'Fantasy'],
     studios: ['Toei Animation'],
     episodesAnnounced: null, // UNANNOUNCED - continuous long runner!
@@ -223,10 +227,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'FINISHED',
     synopsis: 'The demon king has been defeated, and the victorious hero party returns home before disbanding. But for the elf Frieren, time passes differently.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-n1fmjvsNMuhO.jpg',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-qQTzQnEJJ3oB.jpg',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-qQTzQnEJJ3oB.jpg',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-qQTzQnEJJ3oB.jpg',
       color: '#10b981'
     },
-    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-oc9sIagwZf13.jpg',
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-ivXNJ23SM1xB.jpg',
     genres: ['Adventure', 'Drama', 'Fantasy'],
     studios: ['Madhouse'],
     episodesAnnounced: 28,
@@ -279,10 +285,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'RELEASING',
     synopsis: 'Sung Jinwoo faces the monarch crisis as the gates escalate worldwide. With his shadow army growing, humanity watches the Shadow Monarch rise.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx176496-banner.jpg',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx176496-9BDMjAZGEbq4.png',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx176496-9BDMjAZGEbq4.png',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx176496-9BDMjAZGEbq4.png',
       color: '#8b5cf6'
     },
-    bannerImage: null,
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/176496-5oY4k2NRqlYs.jpg',
     genres: ['Action', 'Adventure', 'Fantasy'],
     studios: ['A-1 Pictures'],
     episodesAnnounced: 13,
@@ -340,10 +348,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'NOT_YET_RELEASED',
     synopsis: 'The Demon Slayer Corps plunges into the Infinity Castle for the ultimate battle against Kibutsuji Muzan and the Upper Rank demons.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx178028-1.jpg',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx178788-zm3gtpB9TpRt.jpg',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx178788-zm3gtpB9TpRt.jpg',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx178788-zm3gtpB9TpRt.jpg',
       color: '#f43f5e'
     },
-    bannerImage: null,
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/178788-tSHb5MiaNBNL.jpg',
     genres: ['Action', 'Fantasy', 'Supernatural'],
     studios: ['ufotable'],
     episodesAnnounced: 3, // Trilogy of films
@@ -386,10 +396,12 @@ export const MOCK_ANIME_CATALOG: AnimeWork[] = [
     status: 'NOT_YET_RELEASED',
     synopsis: 'Momo and Okarun continue their supernatural clash with subterranean aliens, yokai, and psychic curses in the cursed realm.',
     coverImage: {
-      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx171018.jpg',
+      extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx171018-60q1B6GK2Ghb.jpg',
+      large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx171018-60q1B6GK2Ghb.jpg',
+      medium: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx171018-60q1B6GK2Ghb.jpg',
       color: '#06b6d4'
     },
-    bannerImage: null,
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/171018-SpwPNAduszXl.jpg',
     genres: ['Action', 'Comedy', 'Sci-Fi', 'Supernatural'],
     studios: ['Science SARU'],
     episodesAnnounced: null, // Still unannounced!

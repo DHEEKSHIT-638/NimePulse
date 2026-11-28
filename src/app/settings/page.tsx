@@ -1,49 +1,71 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { UserSettings } from '@/lib/types/library';
 import { SyncLogEntry } from '@/lib/types/schedule';
 import { Button } from '@/components/ui/Button';
+import { useSettings } from '@/components/providers/SettingsProvider';
 import {
-  Settings,
   Globe,
   Languages,
   Bell,
   RefreshCw,
   Database,
   Check,
-  ShieldCheck,
-  Clock,
-  Radio,
-  Sliders
+  Sliders,
+  KeyRound,
+  Copy,
+  RotateCw,
+  ShieldCheck
 } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const router = useRouter();
+  const { settings: contextSettings, updateSettings: updateGlobalSettings, refreshSettings } = useSettings();
+  const [settings, setSettings] = useState<UserSettings | null>(contextSettings);
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [showDevLogs, setShowDevLogs] = useState(false);
 
-  const fetchSettingsAndLogs = async () => {
-    try {
-      const setRes = await fetch('/api/settings');
-      const setData = await setRes.json();
-      setSettings(setData.settings);
+  // Private Vault Recovery / Cross-Browser Sync State
+  const [recoveryKey, setRecoveryKey] = useState<string>('');
+  const [trackedCount, setTrackedCount] = useState<number>(0);
+  const [restoreInput, setRestoreInput] = useState<string>('');
+  const [vaultBusy, setVaultBusy] = useState<boolean>(false);
+  const [vaultCopied, setVaultCopied] = useState<boolean>(false);
+  const [vaultMessage, setVaultMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-      const syncRes = await fetch('/api/sync');
-      const syncData = await syncRes.json();
+  const fetchSettingsAndLogs = useCallback(async () => {
+    try {
+      const [setRes, syncRes, vaultRes] = await Promise.all([
+        fetch('/api/settings', { cache: 'no-store' }),
+        fetch('/api/sync', { cache: 'no-store' }),
+        fetch('/api/session/recovery', { cache: 'no-store' })
+      ]);
+      const [setData, syncData, vaultData] = await Promise.all([
+        setRes.json(),
+        syncRes.json(),
+        vaultRes.json().catch(() => ({}))
+      ]);
+      if (setData.settings) setSettings(setData.settings);
       setSyncLogs(syncData.recentLogs || []);
+      if (vaultData.recoveryKey) {
+        setRecoveryKey(vaultData.recoveryKey);
+        setTrackedCount(vaultData.trackedCount ?? 0);
+      }
     } catch (err) {
       console.error('Failed to load settings:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchSettingsAndLogs();
-  }, []);
+  }, [fetchSettingsAndLogs]);
 
   const handleUpdate = async (patch: Partial<UserSettings>) => {
     if (!settings) return;
@@ -51,15 +73,12 @@ export default function SettingsPage() {
     setSavedSuccess(false);
 
     try {
-      const res = await fetch('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
-      });
-      const data = await res.json();
-      setSettings(data.settings);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2000);
+      const updated = await updateGlobalSettings(patch);
+      if (updated) {
+        setSettings(updated);
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 2000);
+      }
     } catch (err) {
       console.error('Failed to update settings:', err);
     } finally {
@@ -69,13 +88,91 @@ export default function SettingsPage() {
 
   const handleManualSync = async () => {
     setIsSyncing(true);
+    setSyncNotice(null);
     try {
-      await fetch('/api/sync', { method: 'POST' });
-      await fetchSettingsAndLogs();
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forceRefresh: true })
+      });
+      const data = await res.json();
+      await Promise.all([fetchSettingsAndLogs(), refreshSettings()]);
+      window.dispatchEvent(new CustomEvent('nimepulse:refresh', { detail: data }));
+      setSyncNotice(`Synced ${data.count || 0} tracked series • Cache cleared`);
     } catch (err) {
       console.error('Manual sync failed:', err);
+      setSyncNotice('Sync failed — check network connection');
     } finally {
-      setTimeout(() => setIsSyncing(false), 600);
+      setTimeout(() => setIsSyncing(false), 500);
+      setTimeout(() => setSyncNotice(null), 3500);
+    }
+  };
+
+  const handleCopyRecoveryKey = async () => {
+    if (!recoveryKey) return;
+    try {
+      await navigator.clipboard.writeText(recoveryKey);
+      setVaultCopied(true);
+      setTimeout(() => setVaultCopied(false), 2000);
+    } catch {
+      setVaultMessage({ type: 'err', text: 'Clipboard unavailable — copy the key manually.' });
+    }
+  };
+
+  const handleRotateRecoveryKey = async () => {
+    setVaultBusy(true);
+    setVaultMessage(null);
+    try {
+      const res = await fetch('/api/session/recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rotate' })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVaultMessage({ type: 'err', text: data.error || 'Failed to rotate key.' });
+        return;
+      }
+      setRecoveryKey(data.recoveryKey);
+      setVaultMessage({ type: 'ok', text: 'New Sync Key issued. Older recovery keys were invalidated.' });
+    } catch {
+      setVaultMessage({ type: 'err', text: 'Network error rotating recovery key.' });
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const handleRestoreVault = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = restoreInput.trim();
+    if (!token) return;
+    setVaultBusy(true);
+    setVaultMessage(null);
+    try {
+      const res = await fetch('/api/session/recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recoveryKey: token })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVaultMessage({ type: 'err', text: data.error || 'Could not restore vault.' });
+        return;
+      }
+      setRestoreInput('');
+      setRecoveryKey(data.recoveryKey || token);
+      setTrackedCount(data.trackedCount ?? 0);
+      await Promise.all([fetchSettingsAndLogs(), refreshSettings()]);
+      window.dispatchEvent(new CustomEvent('nimepulse:refresh'));
+      router.refresh();
+      setVaultMessage({
+        type: 'ok',
+        text: `Vault linked (${data.trackedCount ?? 0} tracked titles loaded).`
+      });
+    } catch {
+      setVaultMessage({ type: 'err', text: 'Network error verifying recovery key.' });
+    } finally {
+      setVaultBusy(false);
     }
   };
 
@@ -111,9 +208,9 @@ export default function SettingsPage() {
       {/* Page Title */}
       <div className="flex items-center justify-between border-b border-white/[0.08] pb-5">
         <div>
-          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono-numbers uppercase tracking-widest mb-1">
+          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono uppercase tracking-widest mb-1">
             <Sliders className="w-3.5 h-3.5" />
-            <span>環境設定 • SYSTEM TELEMETRY & PREFERENCES</span>
+            <span>PREFERENCES & SYNCHRONIZATION</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-syne font-extrabold tracking-tight text-white flex items-center gap-3">
             <span>Preferences & Synchronization</span>
@@ -250,12 +347,12 @@ export default function SettingsPage() {
         <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
-              <Database className="w-5 h-5 text-indigo-400" />
+              <Database className="w-5 h-5 text-emerald-400" />
               <div>
                 <h3>Automated Release Synchronization</h3>
                 <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-space font-normal mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Schedules Up to Date</span>
+                  <span>{syncNotice || 'Schedules Up to Date'}</span>
                 </div>
               </div>
             </div>
@@ -320,6 +417,89 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* 5. Vault Identity & Cross-Browser Sync Key */}
+        <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
+              <KeyRound className="w-5 h-5 text-cyan-400" />
+              <div>
+                <h3>Vault Recovery &amp; Cross-Browser Sync</h3>
+                <p className="text-xs text-slate-400 font-space font-normal mt-0.5">
+                  Keep this private key safe to link your watchlist ({trackedCount} tracked) across browsers without creating an account.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-numbers text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-1 rounded-lg self-start">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Private Key Only
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div
+              data-testid="vault-recovery-key"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/[0.1] text-xs sm:text-sm font-mono-numbers text-cyan-200 select-all truncate"
+            >
+              {recoveryKey || 'Generating vault key...'}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={vaultCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                onClick={handleCopyRecoveryKey}
+                disabled={!recoveryKey}
+              >
+                {vaultCopied ? 'Copied' : 'Copy Key'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                icon={<RotateCw className={clsx('w-3.5 h-3.5', vaultBusy && 'animate-spin')} />}
+                onClick={handleRotateRecoveryKey}
+                disabled={vaultBusy || !recoveryKey}
+              >
+                Rotate
+              </Button>
+            </div>
+          </div>
+
+          <form onSubmit={handleRestoreVault} className="pt-3 border-t border-white/[0.06] flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={restoreInput}
+              onChange={(e) => setRestoreInput(e.target.value)}
+              placeholder="Paste another browser's np_vault_... Sync Key to switch library"
+              aria-label="Restore Vault Sync Key"
+              className="flex-1 bg-black/40 border border-white/[0.1] rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 font-mono-numbers focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={vaultBusy}
+              disabled={!restoreInput.trim()}
+            >
+              Restore Vault
+            </Button>
+          </form>
+
+          {vaultMessage && (
+            <div
+              className={clsx(
+                'text-xs font-space px-3 py-2 rounded-xl border',
+                vaultMessage.type === 'ok'
+                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+              )}
+            >
+              {vaultMessage.text}
+            </div>
+          )}
         </div>
       </div>
     </div>

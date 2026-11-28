@@ -1,8 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { AnimeWork, EpisodeItem } from '../types/anime';
 import { UserSettings, UserTrackingRecord, UserTrackingStatus } from '../types/library';
 import { AppNotification, SyncLogEntry } from '../types/schedule';
+import { extractEnglishFromSynonyms, isBrokenMockImageUrl } from '../domain/titleResolver';
+import { isIncompleteEpisodeList } from '../domain/episodeReconciler';
+import { isSafeIdentifier } from '../security/validators';
 
 export interface DatabaseSchema {
   version: number;
@@ -12,6 +16,8 @@ export interface DatabaseSchema {
   settings: Record<string, UserSettings>; // Keyed by userId
   notifications: Record<string, AppNotification[]>; // Keyed by userId
   syncLogs: SyncLogEntry[];
+  vaultKeys?: Record<string, string>; // Private recoveryToken -> userId
+  userVaultKeys?: Record<string, string>; // userId -> active recoveryToken
 }
 
 const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
@@ -30,6 +36,7 @@ const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
 export class AnimeDatabase {
   private filePath: string;
   private data: DatabaseSchema;
+  private writeSeq = 0;
 
   constructor(filePath?: string) {
     this.filePath = filePath || path.resolve(process.cwd(), process.env.DATABASE_PATH || 'data/chrono_anime.json');
@@ -49,7 +56,67 @@ export class AnimeDatabase {
 
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf-8');
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw) as DatabaseSchema;
+
+        // Self-heal any poisoned mock image URLs or missing synonym English titles cached from earlier versions
+        let mutated = false;
+        if (parsed.anime) {
+          for (const work of Object.values(parsed.anime)) {
+            if (isBrokenMockImageUrl(work.coverImage?.large) || isBrokenMockImageUrl(work.bannerImage)) {
+              // Mark stale so API routes immediately re-fetch fresh cover & banner artwork
+              work.updatedAt = '1970-01-01T00:00:00.000Z';
+              if (isBrokenMockImageUrl(work.coverImage?.large) && work.coverImage?.extraLarge && !isBrokenMockImageUrl(work.coverImage.extraLarge)) {
+                work.coverImage.large = work.coverImage.extraLarge;
+              }
+              if (isBrokenMockImageUrl(work.bannerImage)) {
+                work.bannerImage = null;
+              }
+              mutated = true;
+            }
+            if (!work.titles?.english && work.titles?.synonyms?.length) {
+              const synEng = extractEnglishFromSynonyms(work.titles.synonyms, work.titles.romaji);
+              if (synEng) {
+                work.titles.english = synEng;
+                work.canonicalTitle = synEng;
+                mutated = true;
+              }
+            }
+            if (Array.isArray(work.relations)) {
+              const filteredRelations = work.relations.filter(
+                (rel) =>
+                  (rel.format as string) !== 'MANGA' &&
+                  (rel.format as string) !== 'NOVEL' &&
+                  (rel.format as string) !== 'ONE_SHOT'
+              );
+              if (filteredRelations.length !== work.relations.length) {
+                work.relations = filteredRelations;
+                mutated = true;
+              }
+            }
+            const storedEps = parsed.episodes?.[work.id];
+            if (storedEps && isIncompleteEpisodeList(storedEps, work)) {
+              delete parsed.episodes[work.id];
+              work.updatedAt = '1970-01-01T00:00:00.000Z';
+              mutated = true;
+            }
+            // Self-heal cached releasing seasonal anime with missing episodesAnnounced (e.g. Black Clover S2)
+            if (
+              work.status === 'RELEASING' &&
+              !work.episodesAnnounced &&
+              (!work.nextEpisode || work.nextEpisode.episodeNumber < 50)
+            ) {
+              work.updatedAt = '1970-01-01T00:00:00.000Z';
+              mutated = true;
+            }
+          }
+        }
+        if (!parsed.vaultKeys) parsed.vaultKeys = {};
+        if (!parsed.userVaultKeys) parsed.userVaultKeys = {};
+        if (mutated) {
+          this.data = parsed;
+          this.persist();
+        }
+        return parsed;
       }
     } catch (err) {
       console.warn(`[AnimeDatabase] Failed reading db at ${this.filePath}, initializing fresh store:`, err);
@@ -62,7 +129,9 @@ export class AnimeDatabase {
       library: {},
       settings: {},
       notifications: {},
-      syncLogs: []
+      syncLogs: [],
+      vaultKeys: {},
+      userVaultKeys: {}
     };
   }
 
@@ -73,8 +142,8 @@ export class AnimeDatabase {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      const tempPath = `${this.filePath}.tmp.${Date.now()}`;
-      fs.writeFileSync(tempPath, JSON.stringify(this.data, null, 2), 'utf-8');
+      const tempPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}.${++this.writeSeq}`;
+      fs.writeFileSync(tempPath, JSON.stringify(this.data), 'utf-8');
       fs.renameSync(tempPath, this.filePath);
     } catch (err) {
       console.error('[AnimeDatabase] Persistence write error:', err);
@@ -130,16 +199,29 @@ export class AnimeDatabase {
 
   // User Library Repository
   public library = {
+    hasUser: (userId: string): boolean => {
+      if (!isSafeIdentifier(userId)) return false;
+      return (
+        Object.prototype.hasOwnProperty.call(this.data.library, userId) &&
+        Object.keys(this.data.library[userId] || {}).length > 0
+      );
+    },
     getAll: (userId: string = 'local_user'): UserTrackingRecord[] => {
-      const userMap = this.data.library[userId] || {};
+      if (!isSafeIdentifier(userId)) return [];
+      const userMap = Object.prototype.hasOwnProperty.call(this.data.library, userId)
+        ? this.data.library[userId]
+        : {};
       return Object.values(userMap).map((record) => ({
         ...record,
         anime: this.data.anime[record.animeId]
       }));
     },
     get: (userId: string = 'local_user', animeId: string): UserTrackingRecord | null => {
-      const userMap = this.data.library[userId];
-      if (!userMap || !userMap[animeId]) return null;
+      if (!isSafeIdentifier(userId) || !isSafeIdentifier(animeId)) return null;
+      const userMap = Object.prototype.hasOwnProperty.call(this.data.library, userId)
+        ? this.data.library[userId]
+        : undefined;
+      if (!userMap || !Object.prototype.hasOwnProperty.call(userMap, animeId)) return null;
       return {
         ...userMap[animeId],
         anime: this.data.anime[animeId]
@@ -150,8 +232,9 @@ export class AnimeDatabase {
       return all.filter((r) => r.status === status);
     },
     upsert: (record: UserTrackingRecord): void => {
-      const userId = record.userId || 'local_user';
-      if (!this.data.library[userId]) {
+      const userId = isSafeIdentifier(record.userId) ? record.userId : 'local_user';
+      if (!isSafeIdentifier(record.animeId)) return;
+      if (!Object.prototype.hasOwnProperty.call(this.data.library, userId)) {
         this.data.library[userId] = {};
       }
       this.data.library[userId][record.animeId] = {
@@ -199,21 +282,22 @@ export class AnimeDatabase {
   // User Settings Repository
   public settings = {
     get: (userId: string = 'local_user'): UserSettings => {
-      if (!this.data.settings[userId]) {
-        this.data.settings[userId] = DEFAULT_SETTINGS(userId);
-        this.persist();
+      const safeUserId = isSafeIdentifier(userId) ? userId : 'local_user';
+      if (!Object.prototype.hasOwnProperty.call(this.data.settings, safeUserId)) {
+        this.data.settings[safeUserId] = DEFAULT_SETTINGS(safeUserId);
       }
-      return this.data.settings[userId];
+      return this.data.settings[safeUserId];
     },
     update: (userId: string = 'local_user', patch: Partial<UserSettings>): UserSettings => {
-      const current = this.settings.get(userId);
+      const safeUserId = isSafeIdentifier(userId) ? userId : 'local_user';
+      const current = this.settings.get(safeUserId);
       const updated: UserSettings = {
         ...current,
         ...patch,
-        userId,
+        userId: safeUserId,
         updatedAt: new Date().toISOString()
       };
-      this.data.settings[userId] = updated;
+      this.data.settings[safeUserId] = updated;
       this.persist();
       return updated;
     }
@@ -222,15 +306,18 @@ export class AnimeDatabase {
   // Notifications Repository
   public notifications = {
     list: (userId: string = 'local_user'): AppNotification[] => {
-      return this.data.notifications[userId] || [];
+      if (!isSafeIdentifier(userId)) return [];
+      return Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : [];
     },
     getUnread: (userId: string = 'local_user'): AppNotification[] => {
-      const list = this.data.notifications[userId] || [];
+      const list = this.notifications.list(userId);
       return list.filter((n) => !n.isRead);
     },
     add: (notification: AppNotification): void => {
-      const userId = notification.userId || 'local_user';
-      if (!this.data.notifications[userId]) {
+      const userId = isSafeIdentifier(notification.userId) ? notification.userId : 'local_user';
+      if (!Object.prototype.hasOwnProperty.call(this.data.notifications, userId)) {
         this.data.notifications[userId] = [];
       }
       // Deduplicate by type and animeId if created recently (<24h)
@@ -275,6 +362,61 @@ export class AnimeDatabase {
     },
     getRecent: (limit: number = 20): SyncLogEntry[] => {
       return this.data.syncLogs.slice(0, limit);
+    }
+  };
+
+  // Private Vault Recovery Key Repository (kept strictly separate from public share/[id] userIds)
+  public vaults = {
+    isValidKeyFormat: (token: unknown): token is string => {
+      if (typeof token !== 'string') return false;
+      return /^np_vault_[A-Za-z0-9_-]{20,64}$/.test(token.trim());
+    },
+    getOrCreateKey: (userId: string): string => {
+      const safeUserId = isSafeIdentifier(userId) ? userId.trim() : 'local_user';
+      if (!this.data.vaultKeys) this.data.vaultKeys = {};
+      if (!this.data.userVaultKeys) this.data.userVaultKeys = {};
+
+      const existing = Object.prototype.hasOwnProperty.call(this.data.userVaultKeys, safeUserId)
+        ? this.data.userVaultKeys[safeUserId]
+        : null;
+      if (
+        existing &&
+        Object.prototype.hasOwnProperty.call(this.data.vaultKeys, existing) &&
+        this.data.vaultKeys[existing] === safeUserId
+      ) {
+        return existing;
+      }
+
+      const token = `np_vault_${crypto.randomBytes(18).toString('base64url')}`;
+      this.data.vaultKeys[token] = safeUserId;
+      this.data.userVaultKeys[safeUserId] = token;
+      this.persist();
+      return token;
+    },
+    resolveUserId: (token: string): string | null => {
+      if (!this.vaults.isValidKeyFormat(token) || !this.data.vaultKeys) return null;
+      const trimmed = token.trim();
+      if (!Object.prototype.hasOwnProperty.call(this.data.vaultKeys, trimmed)) return null;
+      const resolved = this.data.vaultKeys[trimmed];
+      return isSafeIdentifier(resolved) ? resolved : null;
+    },
+    rotateKey: (userId: string): string => {
+      const safeUserId = isSafeIdentifier(userId) ? userId.trim() : 'local_user';
+      if (!this.data.vaultKeys) this.data.vaultKeys = {};
+      if (!this.data.userVaultKeys) this.data.userVaultKeys = {};
+
+      const previous = Object.prototype.hasOwnProperty.call(this.data.userVaultKeys, safeUserId)
+        ? this.data.userVaultKeys[safeUserId]
+        : null;
+      if (previous && Object.prototype.hasOwnProperty.call(this.data.vaultKeys, previous)) {
+        delete this.data.vaultKeys[previous];
+      }
+
+      const nextToken = `np_vault_${crypto.randomBytes(18).toString('base64url')}`;
+      this.data.vaultKeys[nextToken] = safeUserId;
+      this.data.userVaultKeys[safeUserId] = nextToken;
+      this.persist();
+      return nextToken;
     }
   };
 }

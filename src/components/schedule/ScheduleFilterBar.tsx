@@ -112,12 +112,12 @@ export function ScheduleFilterBar({
           </div>
 
           {/* View Toggle */}
-          <div className="flex items-center p-1 bg-black/40 border border-white/10 rounded-xl">
+          <div className="flex items-center p-1 bg-black/40 border border-white/10 rounded-xl shrink-0">
             <button
               onClick={() => onViewModeChange('timeline')}
               title="Daily Timeline View"
               className={clsx(
-                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer',
+                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap',
                 viewMode === 'timeline'
                   ? 'bg-indigo-600/80 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
@@ -130,7 +130,7 @@ export function ScheduleFilterBar({
               onClick={() => onViewModeChange('weekly')}
               title="7-Day Grid View"
               className={clsx(
-                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer',
+                'px-3 py-1 rounded-lg text-xs font-space font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap',
                 viewMode === 'weekly'
                   ? 'bg-indigo-600/80 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'

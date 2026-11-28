@@ -1,40 +1,74 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import React, { Suspense, useState, useEffect, useCallback } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { AnimeWork, EpisodeItem } from '@/lib/types/anime';
+import { AnimeWork, AnimeRelation, EpisodeItem } from '@/lib/types/anime';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CertaintyPill } from '@/components/ui/CertaintyPill';
 import { CountdownClock } from '@/components/ui/CountdownClock';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { AnimeImage } from '@/components/ui/AnimeImage';
+import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { EpisodeScheduleList } from '@/components/anime/EpisodeScheduleList';
 import { ProvenanceCard } from '@/components/anime/ProvenanceCard';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
+import { isSafeHttpUrl } from '@/lib/security/validators';
 import {
   Calendar,
-  Clock,
   Tv,
   Film,
-  Plus,
-  Check,
-  Star,
   ExternalLink,
   ChevronRight,
   Radio,
   Bookmark,
-  Sparkles,
   ArrowLeft
 } from 'lucide-react';
 import clsx from 'clsx';
 
+function ContextBackLink() {
+  const searchParams = useSearchParams();
+  const [origin, setOrigin] = useState<OriginPage>('schedule');
+
+  useEffect(() => {
+    const param = searchParams.get('from');
+    if (param === 'explore' || param === 'schedule' || param === 'library') {
+      saveOriginSource(param);
+      setOrigin(param);
+    } else {
+      const remembered = getOriginSource();
+      if (remembered) setOrigin(remembered);
+    }
+  }, [searchParams]);
+
+  const target =
+    origin === 'explore'
+      ? { href: '/explore?restore=1', label: 'Back to Explore' }
+      : origin === 'library'
+      ? { href: '/library', label: 'Back to Library' }
+      : { href: '/schedule', label: 'Back to Schedule' };
+
+  return (
+    <Link
+      href={target.href}
+      className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-cyan-300 font-space font-medium px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors"
+    >
+      <ArrowLeft className="w-3.5 h-3.5" />
+      <span>{target.label}</span>
+    </Link>
+  );
+}
+
 export default function AnimeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { titleLanguage, timezone } = useSettings();
   const [anime, setAnime] = useState<AnimeWork | null>(null);
+  const [franchiseRelations, setFranchiseRelations] = useState<AnimeRelation[]>([]);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
   const [tracking, setTracking] = useState<UserTrackingRecord | null>(null);
-  const [userTimezone, setUserTimezone] = useState('UTC');
   const [isLoading, setIsLoading] = useState(true);
 
   // Quick edit state
@@ -42,41 +76,54 @@ export default function AnimeDetailPage() {
   const [episodesWatched, setEpisodesWatched] = useState<number>(0);
   const [userScore, setUserScore] = useState<number | null>(null);
 
-  const fetchAnimeData = async () => {
-    setIsLoading(true);
-    try {
-      // 1. Fetch settings for timezone
-      const setRes = await fetch('/api/settings');
-      const setData = await setRes.json();
-      if (setData.settings?.preferredTimezone) {
-        setUserTimezone(setData.settings.preferredTimezone);
-      }
+  const fetchAnimeData = useCallback(
+    async (forceRefresh = false) => {
+      if (!id) return;
+      setIsLoading(true);
+      try {
+        const res = await fetch(`/api/anime/${id}${forceRefresh ? '?refresh=1' : ''}`, {
+          cache: forceRefresh ? 'no-store' : 'default'
+        });
+        if (!res.ok) throw new Error('Not found');
+        const data = await res.json();
+        setAnime(data.anime);
+        setFranchiseRelations(data.anime?.relations || []);
+        setEpisodes(data.episodes || []);
+        setTracking(data.tracking || null);
 
-      // 2. Fetch anime details
-      const res = await fetch(`/api/anime/${id}`);
-      if (!res.ok) throw new Error('Not found');
-      const data = await res.json();
-      setAnime(data.anime);
-      setEpisodes(data.episodes || []);
-      setTracking(data.tracking || null);
+        if (data.tracking) {
+          setWatchStatus(data.tracking.status);
+          setEpisodesWatched(data.tracking.episodesWatched);
+          setUserScore(data.tracking.userScore);
+        }
 
-      if (data.tracking) {
-        setWatchStatus(data.tracking.status);
-        setEpisodesWatched(data.tracking.episodesWatched);
-        setUserScore(data.tracking.userScore);
+        // Expand multi-hop franchise relations (e.g. S1 -> S2 -> S3 + Movies)
+        fetch(`/api/anime/${id}/relations${forceRefresh ? '?refresh=1' : ''}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((relData) => {
+            if (Array.isArray(relData?.relations) && relData.relations.length > 0) {
+              setFranchiseRelations(relData.relations);
+            }
+          })
+          .catch(() => {});
+      } catch (err) {
+        console.error('Failed to load anime:', err);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      console.error('Failed to load anime:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    [id]
+  );
 
   useEffect(() => {
-    if (id) {
-      fetchAnimeData();
-    }
-  }, [id]);
+    fetchAnimeData(false);
+  }, [fetchAnimeData]);
+
+  useEffect(() => {
+    const onRefresh = () => fetchAnimeData(true);
+    window.addEventListener('nimepulse:refresh', onRefresh);
+    return () => window.removeEventListener('nimepulse:refresh', onRefresh);
+  }, [fetchAnimeData]);
 
   const handleSaveTracking = async () => {
     if (!anime) return;
@@ -140,7 +187,6 @@ export default function AnimeDetailPage() {
   if (!anime) {
     return (
       <div className="glass-panel rounded-3xl p-16 text-center border-white/[0.08] shadow-2xl relative overflow-hidden">
-        <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">無</span>
         <div className="relative z-10 space-y-4">
           <h2 className="text-xl font-syne font-bold text-white">Anime Series Not Found</h2>
           <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
@@ -156,58 +202,82 @@ export default function AnimeDetailPage() {
     );
   }
 
+  const displayTitle = resolveDisplayTitle(anime, titleLanguage);
+  const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
+  const accentColor = anime.coverImage?.color || '#06B6D4';
+
   return (
-    <div className="space-y-8">
-      {/* Back button */}
-      <div>
-        <Link
-          href="/schedule"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 font-space transition-colors"
+    <div className="space-y-8 animate-fade-in">
+      {/* Top navigation & quick season switcher */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <Suspense
+          fallback={
+            <Link
+              href="/schedule"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-300 font-space font-medium px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back</span>
+            </Link>
+          }
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Schedule</span>
-        </Link>
+          <ContextBackLink />
+        </Suspense>
+
+        <RelationsTriggerButton
+          animeId={anime.id}
+          animeTitle={anime.canonicalTitle}
+          animeTitles={anime.titles}
+          animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+          accentColor={accentColor}
+          initialRelations={franchiseRelations}
+          label="Switch Season / Relations"
+        />
       </div>
 
       {/* Hero Banner with Poster & Titles */}
       <div className="relative rounded-3xl overflow-hidden glass-panel border border-white/[0.12] shadow-2xl">
+        {/* Top colorful signature accent line */}
+        <div
+          className="h-[3px] w-full relative z-20"
+          style={{ background: `linear-gradient(90deg, ${accentColor}, #06B6D4, #FB7185)` }}
+        />
+
         {/* Banner image backdrop */}
-        {anime.bannerImage ? (
-          <div className="absolute inset-0 h-80 sm:h-96 w-full overflow-hidden opacity-25">
-            <img
-              src={anime.bannerImage}
-              alt=""
-              className="w-full h-full object-cover blur-sm scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#050608]/40 via-[#0B0E17]/90 to-[#0B0E17]" />
-          </div>
-        ) : (
-          <div className="absolute inset-0 h-80 sm:h-96 w-full overflow-hidden opacity-15">
-            <img
-              src={anime.coverImage.large}
-              alt=""
-              className="w-full h-full object-cover blur-md scale-110"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#050608]/40 via-[#0B0E17]/90 to-[#0B0E17]" />
-          </div>
-        )}
+        <div className="absolute inset-0 h-80 sm:h-96 w-full overflow-hidden opacity-25 pointer-events-none">
+          <AnimeImage
+            src={anime.bannerImage}
+            coverImage={anime.coverImage}
+            alt=""
+            accentColor={accentColor}
+            isBanner
+            className="w-full h-full object-cover blur-sm scale-105"
+            loading="eager"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#050608]/40 via-[#0B0E17]/90 to-[#0B0E17]" />
+        </div>
 
         <div className="relative p-6 sm:p-8 pt-8 sm:pt-10 flex flex-col md:flex-row gap-6 sm:gap-8 items-start z-10">
           {/* Cover Poster */}
-          <div className="w-36 sm:w-48 shrink-0 rounded-2xl overflow-hidden border-2 border-cyan-500/40 shadow-2xl shadow-black/80 bg-black">
-            <img
-              src={anime.coverImage.large}
-              alt={anime.canonicalTitle}
-              className="w-full h-auto aspect-[3/4.2] object-cover"
+          <div
+            className="w-36 sm:w-48 aspect-[3/4.2] shrink-0 rounded-2xl overflow-hidden border-2 shadow-2xl shadow-black/80 bg-[#0A0D18]"
+            style={{ borderColor: `${accentColor}80` }}
+          >
+            <AnimeImage
+              coverImage={anime.coverImage}
+              alt={displayTitle}
+              accentColor={accentColor}
+              className="w-full h-full object-cover"
+              loading="eager"
             />
           </div>
 
           {/* Details & Title Block */}
           <div className="flex-1 space-y-3 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-space font-medium bg-black/60 backdrop-blur-md text-cyan-300 border border-cyan-500/30">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-space font-medium bg-black/60 backdrop-blur-md text-cyan-300 border border-cyan-500/35">
                 {anime.format === 'MOVIE' ? (
-                  <Film className="w-3.5 h-3.5 text-cyan-400" />
+                  <Film className="w-3.5 h-3.5 text-rose-400" />
                 ) : (
                   <Tv className="w-3.5 h-3.5 text-cyan-400" />
                 )}
@@ -217,12 +287,12 @@ export default function AnimeDetailPage() {
                 className={clsx(
                   'px-2.5 py-0.5 rounded-full text-xs font-space font-medium flex items-center gap-1.5',
                   anime.status === 'RELEASING'
-                    ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/50'
-                    : 'bg-white/[0.04] text-slate-300 border border-white/10'
+                    ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50'
+                    : 'bg-white/[0.05] text-slate-300 border border-white/10'
                 )}
               >
                 {anime.status === 'RELEASING' && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 )}
                 {anime.status}
               </span>
@@ -230,33 +300,36 @@ export default function AnimeDetailPage() {
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-syne font-extrabold text-white tracking-tight leading-tight">
-              {anime.canonicalTitle}
+              {displayTitle}
             </h1>
 
-            <div className="text-xs sm:text-sm text-slate-300 font-space space-x-2">
-              <span className="text-slate-300">{anime.titles.romaji}</span>
-              {anime.titles.native && (
-                <>
-                  <span className="text-slate-600">•</span>
-                  <span className="text-slate-400 font-normal">{anime.titles.native}</span>
-                </>
-              )}
-            </div>
+            {subTitle && (
+              <div className="text-xs sm:text-sm text-slate-300 font-space">
+                {subTitle}
+              </div>
+            )}
 
             {/* Studios and Genres */}
             <div className="flex items-center gap-2 flex-wrap pt-1">
               {anime.studios.map((st) => (
                 <span
                   key={st}
-                  className="px-2.5 py-0.5 rounded-lg text-xs font-space font-semibold bg-indigo-950/60 text-indigo-300 border border-indigo-700/50"
+                  className="px-2.5 py-0.5 rounded-lg text-xs font-space font-semibold bg-indigo-950/70 text-indigo-200 border border-indigo-500/40"
                 >
                   {st}
                 </span>
               ))}
-              {anime.genres.map((g) => (
+              {anime.genres.map((g, i) => (
                 <span
                   key={g}
-                  className="px-2.5 py-0.5 rounded-lg text-xs font-space font-medium bg-white/[0.04] text-slate-300 border border-white/10"
+                  className={clsx(
+                    'px-2.5 py-0.5 rounded-lg text-xs font-space font-medium border',
+                    i % 3 === 0
+                      ? 'bg-cyan-950/45 text-cyan-200 border-cyan-500/25'
+                      : i % 3 === 1
+                      ? 'bg-rose-950/45 text-rose-200 border-rose-500/25'
+                      : 'bg-amber-950/40 text-amber-200 border-amber-500/25'
+                  )}
                 >
                   {g}
                 </span>
@@ -272,7 +345,7 @@ export default function AnimeDetailPage() {
                     Episode {anime.nextEpisode.episodeNumber} Broadcast Scheduled
                   </div>
                   <div className="text-xs text-slate-300 font-space">
-                    Airs in local timezone ({userTimezone.split('/').pop()?.replace('_', ' ')}):{' '}
+                    Airs in local timezone ({timezone.split('/').pop()?.replace('_', ' ')}):{' '}
                     <span className="font-mono-numbers text-white font-semibold">
                       {new Date(anime.nextEpisode.airingAtUnix * 1000).toLocaleString([], {
                         weekday: 'short',
@@ -299,11 +372,11 @@ export default function AnimeDetailPage() {
           <div className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
-                <Bookmark className="w-4 h-4 text-cyan-400" />
+                <Bookmark className="w-4 h-4 text-rose-400" />
                 Personal Watch Status
               </h3>
               {tracking && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-space font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-600/50">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-space font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/50">
                   Tracked
                 </span>
               )}
@@ -317,10 +390,10 @@ export default function AnimeDetailPage() {
                     key={st}
                     onClick={() => setWatchStatus(st)}
                     className={clsx(
-                      'py-1.5 text-center text-xs font-space font-medium rounded-xl border transition-all cursor-pointer',
+                      'py-1.5 text-center text-xs font-space font-medium rounded-xl border transition-colors duration-150 cursor-pointer',
                       watchStatus === st
-                        ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white border-transparent shadow-sm'
-                        : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:text-white hover:bg-white/[0.06]'
+                        ? 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-teal-500 text-white border-transparent shadow-sm'
+                        : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:text-white hover:bg-white/[0.07]'
                     )}
                   >
                     {st.replace('_', ' ')}
@@ -349,10 +422,10 @@ export default function AnimeDetailPage() {
                     key={num}
                     onClick={() => setUserScore(userScore === num ? null : num)}
                     className={clsx(
-                      'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-all cursor-pointer',
+                      'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-colors duration-150 cursor-pointer',
                       userScore === num
                         ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
-                        : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:border-amber-400/50'
+                        : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:border-amber-400/50'
                     )}
                   >
                     {num}
@@ -366,8 +439,52 @@ export default function AnimeDetailPage() {
             </Button>
           </div>
 
-          {/* Provenance Card */}
+          {/* Provenance & Reliability Card */}
           <ProvenanceCard anime={anime} />
+
+          {/* Related Seasons / Franchise Relations (placed right below Reliability Intel for quick discovery) */}
+          {franchiseRelations.length > 0 && (
+            <div className="glass-panel p-4 rounded-2xl border border-white/[0.08] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-space font-bold uppercase tracking-wider text-slate-300">
+                  Franchise & Related Seasons
+                </h4>
+                <span className="text-[10px] font-mono-numbers text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-full border border-cyan-500/30">
+                  {franchiseRelations.length}
+                </span>
+              </div>
+              <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
+                {franchiseRelations.map((rel) => {
+                  const relTitle = resolveDisplayTitle(
+                    { canonicalTitle: rel.title, titles: rel.titles },
+                    titleLanguage
+                  );
+                  return (
+                    <Link
+                      key={`${rel.id}-${rel.relationType}`}
+                      href={`/anime/${rel.id}`}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] hover:border-cyan-500/40 text-xs text-slate-200 transition-colors group"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-amber-300 font-bold font-mono-numbers">
+                            {rel.relationType.replace(/_/g, ' ')}
+                          </span>
+                          <span className="text-[10px] text-cyan-300/80 font-mono-numbers">
+                            • {rel.format}{rel.seasonYear ? ` (${rel.seasonYear})` : ''}
+                          </span>
+                        </div>
+                        <span className="truncate block font-space font-medium group-hover:text-cyan-300">
+                          {relTitle}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 shrink-0" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Streaming Availability Links */}
           {anime.externalLinks.length > 0 && (
@@ -376,46 +493,20 @@ export default function AnimeDetailPage() {
                 Official Streaming & Links
               </h4>
               <div className="space-y-1.5">
-                {anime.externalLinks.map((link) => (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-xs text-slate-200 hover:text-white transition-colors group"
-                  >
-                    <span className="font-space">{link.site}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Related Seasons / Franchise Relations */}
-          {anime.relations.length > 0 && (
-            <div className="glass-panel p-4 rounded-2xl border border-white/[0.08] space-y-2.5">
-              <h4 className="text-xs font-space font-bold uppercase tracking-wider text-slate-300">
-                Franchise & Related Seasons
-              </h4>
-              <div className="space-y-1.5">
-                {anime.relations.map((rel) => (
-                  <Link
-                    key={rel.id}
-                    href={`/anime/${rel.id}`}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-xs text-slate-200 transition-colors group"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[10px] text-cyan-400 font-bold block font-mono-numbers">
-                        {rel.relationType}
-                      </span>
-                      <span className="truncate block font-space font-medium group-hover:text-cyan-300">
-                        {rel.title}
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-                  </Link>
-                ))}
+                {anime.externalLinks
+                  .filter((link) => isSafeHttpUrl(link.url))
+                  .map((link) => (
+                    <a
+                      key={link.url}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-xs text-slate-200 hover:text-white transition-colors group"
+                    >
+                      <span className="font-space">{link.site}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
+                    </a>
+                  ))}
               </div>
             </div>
           )}
@@ -442,7 +533,7 @@ export default function AnimeDetailPage() {
                   Broadcast Schedule & Episodes
                 </h3>
                 <p className="text-xs text-slate-400 font-space mt-0.5">
-                  Times displayed in {userTimezone}. Click checkmark to log watched episodes.
+                  Times displayed in {timezone}. Click checkmark to log watched episodes.
                 </p>
               </div>
               <span className="text-xs font-mono-numbers text-slate-300 bg-white/[0.04] px-3 py-1 rounded-xl border border-white/10">
@@ -454,7 +545,8 @@ export default function AnimeDetailPage() {
               episodes={episodes}
               userWatchedCount={episodesWatched}
               onEpisodeWatchedToggle={handleEpisodeWatchedToggle}
-              userTimezone={userTimezone}
+              userTimezone={timezone}
+              animeStatus={anime.status}
             />
           </div>
         </div>

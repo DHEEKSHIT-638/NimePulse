@@ -76,7 +76,7 @@ export function PwaRegister() {
   if (!showInstallBanner || isInstalled) return null;
 
   return (
-    <div className="md:hidden fixed bottom-18 left-3 right-3 z-50 p-3.5 rounded-2xl bg-[#090C16]/95 border border-cyan-500/30 backdrop-blur-2xl shadow-2xl shadow-cyan-950/60 animate-in slide-in-from-bottom-5 duration-300">
+    <div className="md:hidden fixed bottom-[76px] left-3 right-3 z-50 p-3.5 rounded-2xl bg-[#090C16]/95 border border-cyan-500/30 backdrop-blur-2xl shadow-2xl shadow-cyan-950/60 animate-in slide-in-from-bottom-5 duration-300">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <img
@@ -87,7 +87,7 @@ export function PwaRegister() {
           <div className="min-w-0 flex-1">
             <h4 className="text-xs font-syne font-bold text-white truncate flex items-center gap-1.5">
               <span>Install NimePulse App</span>
-              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-cyan-950 text-cyan-300 font-mono-numbers">
+              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-950 text-cyan-300 font-mono-numbers">
                 APK/PWA
               </span>
             </h4>

@@ -3,8 +3,28 @@ import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord } from '@/lib/types/library';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import {
+  isValidAnimeId,
+  safeErrorMessage,
+  sanitizeIntRange,
+  sanitizeScore,
+  sanitizeSettingsPatch,
+  sanitizeText,
+  sanitizeTrackingStatus
+} from '@/lib/security/validators';
+
+const MAX_IMPORT_ITEMS = 500;
 
 export async function POST(request: NextRequest) {
+  const limit = checkRateLimit(`import:post:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 10
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   try {
     const { userId, isNew } = getOrCreateUserId(request);
     const json = await request.json();
@@ -15,12 +35,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (json.library.length > MAX_IMPORT_ITEMS) {
+      return NextResponse.json(
+        { error: `Import exceeds maximum of ${MAX_IMPORT_ITEMS} entries per upload` },
+        { status: 400 }
+      );
+    }
+
     const db = getDatabase();
     const aggregator = getProviderAggregator();
     let importedCount = 0;
 
     for (const item of json.library) {
-      if (!item.animeId) continue;
+      if (!item || !isValidAnimeId(item.animeId)) continue;
 
       // Verify anime exists in local database or fetch it
       let anime = db.anime.get(item.animeId);
@@ -31,16 +58,17 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      const cleanStatus = sanitizeTrackingStatus(item.status, 'WATCHING');
       const record: UserTrackingRecord = {
         id: `track-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         userId,
         animeId: item.animeId,
-        status: item.status || 'WATCHING',
-        episodesWatched: Number(item.episodesWatched) || 0,
-        userScore: item.userScore !== undefined ? Number(item.userScore) : null,
-        notes: item.notes || '',
-        startedAt: item.startedAt || null,
-        completedAt: item.completedAt || null,
+        status: cleanStatus,
+        episodesWatched: sanitizeIntRange(item.episodesWatched, 0, 5000, 0),
+        userScore: sanitizeScore(item.userScore),
+        notes: sanitizeText(item.notes, 2000),
+        startedAt: typeof item.startedAt === 'string' ? item.startedAt.slice(0, 64) : null,
+        completedAt: typeof item.completedAt === 'string' ? item.completedAt.slice(0, 64) : null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -50,7 +78,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (json.settings && typeof json.settings === 'object') {
-      db.settings.update(userId, json.settings);
+      const cleanPatch = sanitizeSettingsPatch(json.settings);
+      if (Object.keys(cleanPatch).length > 0) {
+        db.settings.update(userId, cleanPatch);
+      }
     }
 
     const res = NextResponse.json({
@@ -61,10 +92,10 @@ export async function POST(request: NextRequest) {
     });
 
     return isNew ? attachSessionCookie(res, userId) : res;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /api/import] POST Error:', error);
     return NextResponse.json(
-      { error: 'Failed to import backup', message: error.message },
+      { error: 'Failed to import backup', message: safeErrorMessage(error, 'Failed to import backup') },
       { status: 500 }
     );
   }

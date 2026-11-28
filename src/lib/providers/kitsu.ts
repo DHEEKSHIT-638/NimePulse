@@ -1,5 +1,7 @@
 import { AnimeWork, AiringStatus, AnimeFormat, ScheduleCertainty } from '../types/anime';
 import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions } from './types';
+import { globalCache } from '../cache/memoryCache';
+import { fetchWithTimeout, isProviderInCooldown, markProviderFailure } from './fetchWithTimeout';
 
 const KITSU_URL = process.env.KITSU_API_URL || 'https://kitsu.io/api/edge';
 
@@ -68,31 +70,65 @@ export class KitsuProvider implements AnimeProvider {
   public name: 'kitsu' = 'kitsu';
 
   public async search(options: ProviderSearchOptions): Promise<AnimeWork[]> {
-    const url = `${KITSU_URL}/anime?filter[text]=${encodeURIComponent(options.query)}&page[limit]=${options.limit || 10}`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
+    const cacheKey = `kt:search:${options.query.toLowerCase().trim()}:${options.limit || 10}`;
+    if (!options.bypassCache) {
+      const cached = globalCache.get<AnimeWork[]>(cacheKey);
+      if (cached) return cached.data;
+    }
 
+    if (isProviderInCooldown('kitsu')) {
+      return [];
+    }
+
+    const url = `${KITSU_URL}/anime?filter[text]=${encodeURIComponent(options.query)}&page[limit]=${options.limit || 10}`;
     try {
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: { Accept: 'application/vnd.api+json' },
-        signal: controller.signal
+        timeoutMs: 5000,
+        retries: 1,
+        label: 'Kitsu'
       });
 
-      if (!res.ok) throw new Error(`Kitsu error: ${res.status}`);
+      if (!res.ok) throw new Error(`Kitsu error: HTTP ${res.status}`);
       const json = await res.json();
-      return (json.data || []).map(normalizeKitsuMedia);
-    } finally {
-      clearTimeout(timeout);
+      const mapped = (json.data || []).map(normalizeKitsuMedia);
+      globalCache.set(cacheKey, mapped, 5 * 60 * 1000, 2 * 60 * 1000);
+      return mapped;
+    } catch (err) {
+      markProviderFailure('kitsu', 45_000);
+      throw err;
     }
   }
 
   public async getById(id: string): Promise<AnimeWork | null> {
     const cleanId = id.startsWith('kt-') ? id.replace('kt-', '') : id;
-    const url = `${KITSU_URL}/anime/${cleanId}`;
-    const res = await fetch(url, { headers: { Accept: 'application/vnd.api+json' } });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json.data ? normalizeKitsuMedia(json.data) : null;
+    const cacheKey = `kt:id:${cleanId}`;
+    const cached = globalCache.get<AnimeWork | null>(cacheKey);
+    if (cached) return cached.data;
+
+    if (isProviderInCooldown('kitsu')) {
+      return null;
+    }
+
+    const url = `${KITSU_URL}/anime/${encodeURIComponent(cleanId)}`;
+    try {
+      const res = await fetchWithTimeout(url, {
+        headers: { Accept: 'application/vnd.api+json' },
+        timeoutMs: 5000,
+        retries: 1,
+        label: 'Kitsu'
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const normalized = json.data ? normalizeKitsuMedia(json.data) : null;
+      if (normalized) {
+        globalCache.set(cacheKey, normalized, 10 * 60 * 1000);
+      }
+      return normalized;
+    } catch {
+      markProviderFailure('kitsu', 45_000);
+      return null;
+    }
   }
 
   public async getEpisodes(): Promise<any[]> {

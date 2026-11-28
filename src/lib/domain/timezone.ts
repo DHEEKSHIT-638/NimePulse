@@ -1,6 +1,49 @@
-import { toZonedTime, format as formatTz } from 'date-fns-tz';
+import { fromZonedTime, toZonedTime, format as formatTz } from 'date-fns-tz';
 import { parseISO, format as formatDate, addDays } from 'date-fns';
 import { DayScheduleGroup, ScheduleEvent } from '../types/schedule';
+
+export interface ScheduleWeekWindow {
+  startUnix: number;
+  endUnix: number;
+  startDateStr: string;
+  endDateStr: string;
+}
+
+/**
+ * Computes the UTC Unix boundaries covering all 7 full local calendar days
+ * [today 00:00:00 .. today+6 23:59:59] in the target IANA timezone.
+ */
+export function getScheduleWeekWindow(
+  targetTimezone: string,
+  referenceDate: Date = new Date()
+): ScheduleWeekWindow {
+  try {
+    const nowZoned = toZonedTime(referenceDate, targetTimezone);
+    const startDateStr = formatTz(nowZoned, 'yyyy-MM-dd', { timeZone: targetTimezone });
+    const endDateStr = formatTz(addDays(nowZoned, 6), 'yyyy-MM-dd', { timeZone: targetTimezone });
+
+    const startOfToday = fromZonedTime(`${startDateStr}T00:00:00`, targetTimezone);
+    const endOfDay6 = fromZonedTime(`${endDateStr}T23:59:59`, targetTimezone);
+
+    return {
+      startUnix: Math.floor(startOfToday.getTime() / 1000),
+      endUnix: Math.floor(endOfDay6.getTime() / 1000),
+      startDateStr,
+      endDateStr
+    };
+  } catch (err) {
+    console.warn(`[timezone] Falling back to UTC week window for ${targetTimezone}:`, err);
+    const nowUnix = Math.floor(referenceDate.getTime() / 1000);
+    const todayStr = referenceDate.toISOString().slice(0, 10);
+    const endStr = new Date(referenceDate.getTime() + 6 * 86400 * 1000).toISOString().slice(0, 10);
+    return {
+      startUnix: nowUnix - 43200,
+      endUnix: nowUnix + 86400 * 7,
+      startDateStr: todayStr,
+      endDateStr: endStr
+    };
+  }
+}
 
 /**
  * Converts a UTC Unix timestamp (seconds) into a formatted string in the target timezone.

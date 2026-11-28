@@ -1,16 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
-import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { CountdownClock } from '@/components/ui/CountdownClock';
 import { CertaintyPill } from '@/components/ui/CertaintyPill';
+import { AnimeImage } from '@/components/ui/AnimeImage';
+import { TruncatedTitle } from '@/components/ui/TruncatedTitle';
+import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { EditTrackModal } from '@/components/library/EditTrackModal';
 import { ImportExportModal } from '@/components/library/ImportExportModal';
 import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
-import { SkeletonCard } from '@/components/ui/Skeleton';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
 import {
   Bookmark,
   Plus,
@@ -22,14 +25,13 @@ import {
   Star,
   CheckCircle2,
   Tv,
-  Clock,
   Sparkles,
-  Radio,
-  Layers
+  Radio
 } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function LibraryPage() {
+  const { titleLanguage } = useSettings();
   const [library, setLibrary] = useState<UserTrackingRecord[]>([]);
   const [activeTab, setActiveTab] = useState<UserTrackingStatus | 'ALL'>('ALL');
   const [searchFilter, setSearchFilter] = useState('');
@@ -41,10 +43,10 @@ export default function LibraryPage() {
   const [userId, setUserId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchLibrary = async () => {
+  const fetchLibrary = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/library');
+      const res = await fetch('/api/library', { cache: 'no-store' });
       const data = await res.json();
       setLibrary(data.library || []);
       if (data.userId) setUserId(data.userId);
@@ -53,11 +55,17 @@ export default function LibraryPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchLibrary();
-  }, []);
+  }, [fetchLibrary]);
+
+  useEffect(() => {
+    const onRefresh = () => fetchLibrary();
+    window.addEventListener('nimepulse:refresh', onRefresh);
+    return () => window.removeEventListener('nimepulse:refresh', onRefresh);
+  }, [fetchLibrary]);
 
   // Quick increment +1 episode
   const handleQuickIncrement = async (record: UserTrackingRecord, e: React.MouseEvent) => {
@@ -94,9 +102,10 @@ export default function LibraryPage() {
     if (activeTab !== 'ALL' && r.status !== activeTab) return false;
     if (searchFilter) {
       const q = searchFilter.toLowerCase();
+      const display = r.anime ? resolveDisplayTitle(r.anime, titleLanguage).toLowerCase() : '';
       const title = r.anime?.canonicalTitle.toLowerCase() || '';
       const romaji = r.anime?.titles.romaji.toLowerCase() || '';
-      return title.includes(q) || romaji.includes(q);
+      return display.includes(q) || title.includes(q) || romaji.includes(q);
     }
     return true;
   });
@@ -108,8 +117,8 @@ export default function LibraryPage() {
       return timeA - timeB;
     }
     if (sortBy === 'title') {
-      const titleA = a.anime?.canonicalTitle || '';
-      const titleB = b.anime?.canonicalTitle || '';
+      const titleA = a.anime ? resolveDisplayTitle(a.anime, titleLanguage) : '';
+      const titleB = b.anime ? resolveDisplayTitle(b.anime, titleLanguage) : '';
       return titleA.localeCompare(titleB);
     }
     if (sortBy === 'score') {
@@ -137,14 +146,14 @@ export default function LibraryPage() {
       {/* Page Title & Backup Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div>
-          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono-numbers uppercase tracking-widest mb-1">
-            <Bookmark className="w-3.5 h-3.5" />
-            <span>私設書斎 • PERSONAL INTELLIGENCE REPOSITORY</span>
+          <div className="flex items-center gap-2 text-rose-300 text-xs font-mono uppercase tracking-widest mb-1">
+            <Bookmark className="w-3.5 h-3.5 text-rose-400" />
+            <span>PERSONAL WATCHLIST</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-syne font-extrabold tracking-tight text-white flex items-center gap-3">
             <span>Personal Anime Archives</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1 font-space">
+          <p className="text-xs sm:text-sm text-slate-300 mt-1 font-space">
             Track your watching progress, personal ratings, and live broadcast countdowns with local persistence.
           </p>
         </div>
@@ -152,7 +161,7 @@ export default function LibraryPage() {
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
           <button
             onClick={() => setIsShareModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-space font-semibold transition-all cursor-pointer shadow-md shadow-indigo-600/20"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 hover:from-indigo-500 hover:via-cyan-500 hover:to-rose-400 text-white text-xs font-space font-semibold transition-colors cursor-pointer shadow-md shadow-indigo-600/20 active:scale-[0.98]"
           >
             <Share2 className="w-4 h-4" />
             <span>Share Library</span>
@@ -160,7 +169,7 @@ export default function LibraryPage() {
 
           <button
             onClick={() => setIsBackupModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-all cursor-pointer shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-colors cursor-pointer shadow-sm"
           >
             <Download className="w-4 h-4 text-cyan-400" />
             <span>Export / Import</span>
@@ -170,8 +179,8 @@ export default function LibraryPage() {
 
       {/* Holographic Telemetry Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-inner">
+        <div className="p-4 rounded-2xl holographic-card border-indigo-500/30 flex items-center gap-3.5 overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-400/35 flex items-center justify-center text-indigo-300 shadow-inner">
             <Tv className="w-5 h-5" />
           </div>
           <div>
@@ -180,8 +189,8 @@ export default function LibraryPage() {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shadow-inner">
+        <div className="p-4 rounded-2xl holographic-card border-cyan-500/30 flex items-center gap-3.5 overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shadow-inner">
             <Radio className="w-5 h-5 animate-pulse" />
           </div>
           <div>
@@ -190,8 +199,8 @@ export default function LibraryPage() {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-inner">
+        <div className="p-4 rounded-2xl holographic-card border-emerald-500/30 flex items-center gap-3.5 overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shadow-inner">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
@@ -200,13 +209,13 @@ export default function LibraryPage() {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl holographic-card flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 shadow-inner">
+        <div className="p-4 rounded-2xl holographic-card border-rose-500/30 flex items-center gap-3.5 overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500/20 to-amber-500/20 border border-rose-400/35 flex items-center justify-center text-rose-300 shadow-inner">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
             <div className="text-[11px] text-slate-400 font-space uppercase tracking-wider">Episodes Logged</div>
-            <div className="text-xl sm:text-2xl font-bold text-purple-300 font-mono-numbers">
+            <div className="text-xl sm:text-2xl font-bold text-amber-300 font-mono-numbers">
               {totalEpisodesWatched}
             </div>
           </div>
@@ -222,14 +231,14 @@ export default function LibraryPage() {
               key={tab.value}
               onClick={() => setActiveTab(tab.value)}
               className={clsx(
-                'px-3.5 py-2 rounded-xl text-xs font-space font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-2 cursor-pointer border',
+                'px-3.5 py-2 rounded-xl text-xs font-space font-semibold whitespace-nowrap transition-colors duration-200 flex items-center gap-2 cursor-pointer border',
                 activeTab === tab.value
-                  ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white border-transparent shadow-md shadow-indigo-600/30'
-                  : 'bg-white/[0.03] text-slate-400 border-white/[0.08] hover:text-slate-200 hover:bg-white/[0.06]'
+                  ? 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 text-white border-transparent shadow-md shadow-indigo-600/30'
+                  : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:text-white hover:bg-white/[0.07]'
               )}
             >
               <span>{tab.label}</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40 font-mono-numbers">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/40 font-mono-numbers">
                 {tab.count}
               </span>
             </button>
@@ -239,23 +248,23 @@ export default function LibraryPage() {
         {/* Search & Sort Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white/[0.02] p-3 rounded-2xl border border-white/[0.08]">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Filter library by title or romaji..."
-              className="w-full bg-black/40 border border-white/10 pl-10 pr-3 py-1.5 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-space"
+              className="w-full bg-black/40 border border-white/10 pl-10 pr-3 py-1.5 rounded-xl text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-cyan-400 font-space"
             />
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-slate-400 font-space">
+          <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-slate-300 font-space">
             <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
             <span>Sort By:</span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-black/40 border border-white/10 px-3 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer font-space"
+              className="bg-black/40 border border-white/10 px-3 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer font-space"
             >
               <option value="nextAiring" className="bg-[#0B0E17]">Next Broadcast Date</option>
               <option value="title" className="bg-[#0B0E17]">Anime Title</option>
@@ -278,9 +287,8 @@ export default function LibraryPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20 glass-panel rounded-3xl border border-white/[0.08] relative overflow-hidden shadow-2xl">
-          <span className="kanji-watermark top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">空</span>
           <div className="relative z-10 space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mx-auto text-cyan-400">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center mx-auto text-cyan-400">
               <Bookmark className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-space font-bold text-slate-100">No Tracked Anime in This Filter</h3>
@@ -291,22 +299,26 @@ export default function LibraryPage() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {filtered.map((record) => {
+          {filtered.map((record, idx) => {
             const anime = record.anime;
             if (!anime) return null;
+            const displayTitle = resolveDisplayTitle(anime, titleLanguage);
+            const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
 
             return (
               <div
                 key={record.animeId}
-                className="holographic-card rounded-2xl p-4 border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-all duration-300"
+                style={{ animationDelay: `${Math.min(idx, 8) * 28}ms` }}
+                className="holographic-card card-enter rounded-2xl p-4 border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-colors duration-200"
               >
                 {/* Poster & Title Details */}
                 <div className="flex items-center gap-4 min-w-0 flex-1">
-                  <Link href={`/anime/${anime.id}`} className="shrink-0 relative overflow-hidden rounded-xl group/poster">
-                    <img
-                      src={anime.coverImage.large}
-                      alt={anime.canonicalTitle}
-                      className="w-14 h-20 sm:w-16 sm:h-24 object-cover rounded-xl border border-white/10 shadow-lg group-hover/poster:scale-108 transition-transform duration-500"
+                  <Link href={`/anime/${anime.id}?from=library`} className="shrink-0 relative overflow-hidden rounded-xl group/poster">
+                    <AnimeImage
+                      coverImage={anime.coverImage}
+                      alt={displayTitle}
+                      accentColor={anime.coverImage?.color}
+                      className="w-14 h-20 sm:w-16 sm:h-24 object-cover rounded-xl border border-white/10 shadow-lg group-hover/poster:scale-105 transition-transform duration-300"
                       loading="lazy"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover/poster:opacity-100 transition-opacity" />
@@ -314,14 +326,14 @@ export default function LibraryPage() {
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/70 text-indigo-300 border border-indigo-700/50">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/75 text-indigo-300 border border-indigo-500/40">
                         {record.status}
                       </span>
                       <span
                         className={clsx(
                           'px-2 py-0.5 rounded-md text-[10px] font-space font-semibold flex items-center gap-1',
                           anime.status === 'RELEASING'
-                            ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-700/50'
+                            ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-500/45'
                             : 'bg-white/[0.04] text-slate-300 border border-white/10'
                         )}
                       >
@@ -333,10 +345,17 @@ export default function LibraryPage() {
                       <CertaintyPill certainty={anime.episodeCountCertainty} />
                     </div>
 
-                    <Link href={`/anime/${anime.id}`} className="block">
-                      <h3 className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors truncate">
-                        {anime.canonicalTitle}
-                      </h3>
+                    <Link href={`/anime/${anime.id}?from=library`} className="block">
+                      <TruncatedTitle
+                        as="h3"
+                        text={displayTitle}
+                        className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors"
+                      />
+                      {subTitle && (
+                        <p className="text-[11px] text-slate-400 truncate font-mono-numbers">
+                          {subTitle}
+                        </p>
+                      )}
                     </Link>
 
                     {/* Progress Bar */}
@@ -386,6 +405,18 @@ export default function LibraryPage() {
                     <Plus className="w-3.5 h-3.5 text-cyan-400" />
                     <span>+1 Ep</span>
                   </button>
+
+                  {/* Seasons & Relations Switcher */}
+                  <RelationsTriggerButton
+                    animeId={anime.id}
+                    animeTitle={anime.canonicalTitle}
+                    animeTitles={anime.titles}
+                    animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+                    accentColor={anime.coverImage?.color}
+                    initialRelations={anime.relations}
+                    label="Seasons"
+                    compact
+                  />
 
                   {/* Edit Record Button */}
                   <button

@@ -29,10 +29,10 @@ const config: Config = {
         }
       },
       fontFamily: {
-        syne: ['Syne', 'sans-serif'],
-        space: ['Space Grotesk', 'sans-serif'],
-        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'monospace']
+        syne: ['var(--font-syne)', 'sans-serif'],
+        space: ['var(--font-space)', 'sans-serif'],
+        sans: ['var(--font-jakarta)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'monospace']
       },
       animation: {
         'pulse-subtle': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
@@ -56,8 +56,8 @@ const config: Config = {
           '100%': { transform: 'rotate(360deg)' }
         },
         frequencyWave: {
-          '0%': { height: '20%' },
-          '100%': { height: '100%' }
+          '0%': { transform: 'scaleY(0.28)' },
+          '100%': { transform: 'scaleY(1)' }
         },
         float: {
           '0%, 100%': { transform: 'translateY(0px)' },

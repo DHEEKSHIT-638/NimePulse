@@ -4,7 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { UserTrackingRecord } from '@/lib/types/library';
 import { CertaintyPill } from '@/components/ui/CertaintyPill';
+import { AnimeImage } from '@/components/ui/AnimeImage';
+import { TruncatedTitle } from '@/components/ui/TruncatedTitle';
+import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { SkeletonCard } from '@/components/ui/Skeleton';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import {
   Share2,
   Tv,
@@ -35,6 +40,7 @@ interface ShareData {
 }
 
 export default function SharedLibraryPage() {
+  const { titleLanguage } = useSettings();
   const params = useParams();
   const userId = params?.id as string;
   const [data, setData] = useState<ShareData | null>(null);
@@ -124,7 +130,6 @@ export default function SharedLibraryPage() {
       {/* Shared Header Banner */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.12] bg-[#090C16] p-6 sm:p-8 shadow-2xl">
         <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-cyan-500/10 via-indigo-600/10 to-transparent blur-3xl pointer-events-none" />
-        <span className="kanji-watermark -bottom-6 -right-6 text-9xl text-white">共有</span>
 
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-2">
@@ -216,6 +221,7 @@ export default function SharedLibraryPage() {
           const anime = record.anime;
           if (!anime) return null;
           const isAdded = addedIds.has(anime.id);
+          const displayTitle = resolveDisplayTitle(anime, titleLanguage);
 
           return (
             <div
@@ -223,9 +229,10 @@ export default function SharedLibraryPage() {
               className="holographic-card rounded-2xl p-3 sm:p-4 border border-white/[0.08] flex flex-col justify-between space-y-3 group"
             >
               <Link href={`/anime/${anime.id}`} className="block relative overflow-hidden rounded-xl">
-                <img
-                  src={anime.coverImage.large}
-                  alt={anime.canonicalTitle}
+                <AnimeImage
+                  coverImage={anime.coverImage}
+                  alt={displayTitle}
+                  accentColor={anime.coverImage?.color}
                   className="w-full aspect-[3/4.2] object-cover rounded-xl group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute top-2 left-2">
@@ -237,9 +244,11 @@ export default function SharedLibraryPage() {
 
               <div className="space-y-1">
                 <Link href={`/anime/${anime.id}`}>
-                  <h3 className="text-xs sm:text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors line-clamp-1">
-                    {anime.canonicalTitle}
-                  </h3>
+                  <TruncatedTitle
+                    as="h3"
+                    text={displayTitle}
+                    className="text-xs sm:text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors"
+                  />
                 </Link>
                 <div className="text-[11px] text-slate-400 font-mono-numbers flex items-center justify-between">
                   <span>Watched: {record.episodesWatched} eps</span>
@@ -247,29 +256,43 @@ export default function SharedLibraryPage() {
                 </div>
               </div>
 
-              {/* Action Button */}
-              <button
-                onClick={() => handleTrackAnime(anime.id)}
-                disabled={isAdded}
-                className={clsx(
-                  'w-full py-1.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm',
-                  isAdded
-                    ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/50'
-                    : 'bg-white/[0.06] hover:bg-cyan-600 text-slate-200 hover:text-white border border-white/10'
-                )}
-              >
-                {isAdded ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Added to Tracker</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Track on NimePulse</span>
-                  </>
-                )}
-              </button>
+              {/* Action Buttons */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleTrackAnime(anime.id)}
+                  disabled={isAdded}
+                  className={clsx(
+                    'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm whitespace-nowrap',
+                    isAdded
+                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/50'
+                      : 'bg-white/[0.06] hover:bg-cyan-600 text-slate-200 hover:text-white border border-white/10'
+                  )}
+                >
+                  {isAdded ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="truncate">Added</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Track</span>
+                    </>
+                  )}
+                </button>
+
+                <RelationsTriggerButton
+                  animeId={anime.id}
+                  animeTitle={anime.canonicalTitle}
+                  animeTitles={anime.titles}
+                  animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+                  accentColor={anime.coverImage?.color}
+                  initialRelations={anime.relations}
+                  label="Seasons"
+                  compact
+                  className="shrink-0 py-1.5"
+                />
+              </div>
             </div>
           );
         })}

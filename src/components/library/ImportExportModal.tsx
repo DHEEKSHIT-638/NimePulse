@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Download, Upload, Check, AlertCircle, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Download, Upload, Check, AlertCircle } from 'lucide-react';
 import { Button } from '../ui/Button';
 
 interface ImportExportModalProps {
@@ -18,6 +18,15 @@ export function ImportExportModal({
   const [jsonText, setJsonText] = useState('');
   const [isImporting, setIsImporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -118,7 +127,7 @@ export function ImportExportModal({
               onClick={handleDownloadBackup}
               className="mt-2"
             >
-              Download ChronoAnime_Backup.json
+              Download NimePulse_Backup.json
             </Button>
           </div>
 
@@ -128,7 +137,7 @@ export function ImportExportModal({
               Restore from Backup
             </h4>
             <p className="text-xs text-slate-400 font-space leading-relaxed">
-              Upload a previously exported ChronoAnime JSON file or paste the raw payload below.
+              Upload a previously exported NimePulse JSON file or paste the raw payload below.
             </p>
 
             <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-space font-medium text-slate-200 cursor-pointer transition-colors">

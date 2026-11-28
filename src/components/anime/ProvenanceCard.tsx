@@ -11,7 +11,7 @@ export function ProvenanceCard({ anime }: ProvenanceCardProps) {
   const p = anime.provenance;
 
   return (
-    <div className="glass-panel p-4.5 rounded-2xl border border-white/[0.08] space-y-3.5 shadow-xl">
+    <div className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-3.5 shadow-xl">
       <div className="flex items-center justify-between">
         <h4 className="text-xs font-space font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />

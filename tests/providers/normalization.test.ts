@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { normalizeAniListMedia } from '@/lib/providers/anilist';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { AniListProvider, normalizeAniListMedia } from '@/lib/providers/anilist';
 import { ProviderAggregator } from '@/lib/providers/aggregator';
 import { MOCK_ANIME_CATALOG } from '@/lib/providers/mockCatalog';
 
@@ -129,5 +129,142 @@ describe('Anime Provider Normalization & Aggregator', () => {
 
     const finished = MOCK_ANIME_CATALOG.find((a) => a.status === 'FINISHED');
     expect(finished).toBeDefined();
+  });
+
+  it('filters out MANGA/NOVEL relations while preserving anime metadata', () => {
+    const raw = {
+      id: 161645,
+      title: { romaji: 'Kusuriya no Hitorigoto', english: 'The Apothecary Diaries' },
+      format: 'TV',
+      status: 'FINISHED',
+      relations: {
+        edges: [
+          {
+            relationType: 'ADAPTATION',
+            node: { id: 99026, type: 'MANGA', format: 'NOVEL', status: 'RELEASING', title: { romaji: 'Novel' } }
+          },
+          {
+            relationType: 'SEQUEL',
+            node: {
+              id: 176301,
+              type: 'ANIME',
+              format: 'TV',
+              status: 'FINISHED',
+              seasonYear: 2025,
+              episodes: 24,
+              title: { romaji: 'Kusuriya 2nd', english: 'The Apothecary Diaries Season 2' }
+            }
+          }
+        ]
+      }
+    };
+
+    const normalized = normalizeAniListMedia(raw);
+    expect(normalized.relations).toHaveLength(1);
+    expect(normalized.relations[0].id).toBe('al-176301');
+    expect(normalized.relations[0].seasonYear).toBe(2025);
+    expect(normalized.relations[0].episodes).toBe(24);
+  });
+
+  it('paginates all weekly schedule pages beyond page 2', async () => {
+    const fetchMock = vi.fn(async (_url: any, init: any) => {
+      const body = JSON.parse(init.body);
+      const page = body.variables.page;
+      const payloads: Record<number, any> = {
+        1: {
+          data: {
+            Page: {
+              pageInfo: { hasNextPage: true },
+              airingSchedules: [
+                { id: 1, episode: 1, airingAt: 1795600000, media: { id: 101, title: { romaji: 'Day 1 Show' }, format: 'TV', status: 'RELEASING' } }
+              ]
+            }
+          }
+        },
+        2: {
+          data: {
+            Page: {
+              pageInfo: { hasNextPage: true },
+              airingSchedules: [
+                { id: 2, episode: 2, airingAt: 1795700000, media: { id: 102, title: { romaji: 'Day 4 Show' }, format: 'TV', status: 'RELEASING' } }
+              ]
+            }
+          }
+        },
+        3: {
+          data: {
+            Page: {
+              pageInfo: { hasNextPage: false },
+              airingSchedules: [
+                { id: 3, episode: 3, airingAt: 1796100000, media: { id: 103, title: { romaji: 'Day 7 Show' }, format: 'TV', status: 'RELEASING' } }
+              ]
+            }
+          }
+        }
+      };
+      return new Response(JSON.stringify(payloads[page]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const provider = new AniListProvider();
+      const results = await provider.getAiringSchedule({
+        startUnix: 1795550000,
+        endUnix: 1796150000,
+        bypassCache: true
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(results.map((r) => r.id)).toEqual(['al-101', 'al-102', 'al-103']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('derives seasonal episode totals from contiguous 1..N airingSchedule when top-level episodes is null', () => {
+    const blackCloverS2 = {
+      id: 195604,
+      title: { romaji: 'Black Clover 2nd Season', english: 'Black Clover Season 2' },
+      format: 'TV',
+      status: 'RELEASING',
+      episodes: null,
+      nextAiringEpisode: { episode: 9, airingAt: 1795874400 },
+      airingSchedule: {
+        nodes: Array.from({ length: 12 }, (_, idx) => ({
+          id: 900 + idx,
+          episode: idx + 1,
+          airingAt: 1791036000 + idx * 604800
+        }))
+      }
+    };
+
+    const normalized = normalizeAniListMedia(blackCloverS2);
+    expect(normalized.episodesAnnounced).toBe(12);
+    expect(normalized.episodeCountCertainty).toBe('REPORTED');
+    expect(normalized.episodes).toHaveLength(12);
+  });
+
+  it('keeps long-runners with partial high-number schedules as UNANNOUNCED', () => {
+    const longRunner = {
+      id: 235,
+      title: { romaji: 'Meitantei Conan', english: 'Detective Conan' },
+      format: 'TV',
+      status: 'RELEASING',
+      episodes: null,
+      nextAiringEpisode: { episode: 1222, airingAt: 1795874400 },
+      airingSchedule: {
+        nodes: Array.from({ length: 25 }, (_, idx) => ({
+          id: 100 + idx,
+          episode: 1067 + idx,
+          airingAt: 1790000000 + idx * 604800
+        }))
+      }
+    };
+
+    const normalized = normalizeAniListMedia(longRunner);
+    expect(normalized.episodesAnnounced).toBeNull();
+    expect(normalized.episodeCountCertainty).toBe('UNANNOUNCED');
   });
 });

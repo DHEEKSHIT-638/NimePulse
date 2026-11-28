@@ -1,7 +1,10 @@
-import { AnimeWork, EpisodeItem } from '../types/anime';
+import { AnimeRelation, AnimeWork, EpisodeItem } from '../types/anime';
 import { AniListProvider } from './anilist';
 import { KitsuProvider } from './kitsu';
 import { MOCK_ANIME_CATALOG } from './mockCatalog';
+import { enrichEnglishTitle, enrichMissingEnglishTitles } from './titleEnricher';
+import { reconcileEpisodes } from '../domain/episodeReconciler';
+import { formatErrorSummary, isProviderInCooldown } from './fetchWithTimeout';
 import { ProviderExploreOptions, ProviderScheduleOptions, ProviderSearchOptions } from './types';
 
 export interface AggregatorOptions {
@@ -27,36 +30,37 @@ export class ProviderAggregator {
     try {
       // 1. Primary: AniList
       const results = await this.anilist.search(options);
-      if (results.length > 0) return results;
+      if (results.length > 0) return enrichMissingEnglishTitles(results, 3);
     } catch (err) {
-      console.warn('[ProviderAggregator] AniList search failed, trying Kitsu fallback:', err);
+      console.warn(`[ProviderAggregator] AniList search failed: ${formatErrorSummary(err)}`);
     }
 
-    try {
-      // 2. Secondary: Kitsu
-      const kitsuResults = await this.kitsu.search(options);
-      if (kitsuResults.length > 0) return kitsuResults;
-    } catch (err) {
-      console.warn('[ProviderAggregator] Kitsu fallback failed, trying local catalog:', err);
+    if (!isProviderInCooldown('kitsu')) {
+      try {
+        // 2. Secondary: Kitsu fallback
+        const kitsuResults = await this.kitsu.search(options);
+        if (kitsuResults.length > 0) return kitsuResults;
+      } catch (err) {
+        console.warn(`[ProviderAggregator] Kitsu fallback unavailable, using local catalog (${formatErrorSummary(err)})`);
+      }
     }
 
     // 3. Fallback: Local offline mock catalog
     return this.searchMockCatalog(options.query);
   }
 
-  public async getById(id: string): Promise<AnimeWork | null> {
+  public async getById(id: string, bypassCache: boolean = false): Promise<AnimeWork | null> {
     if (this.options.offlineFallbackOnly) {
       return MOCK_ANIME_CATALOG.find((a) => a.id === id) || null;
     }
 
-    // Check mock catalog first if it matches
-    const mockMatch = MOCK_ANIME_CATALOG.find((a) => a.id === id);
-    if (mockMatch) return mockMatch;
-
+    // 1. Always fetch live upstream data first so cover/banner/schedule stay accurate
     try {
       if (id.startsWith('al-') || !id.startsWith('kt-')) {
-        const item = await this.anilist.getById(id);
-        if (item) return item;
+        const item = await this.anilist.getById(id, bypassCache);
+        if (item) {
+          return enrichEnglishTitle(item, { allowRemoteLookup: true });
+        }
       }
     } catch (err) {
       console.warn('[ProviderAggregator] AniList getById failed:', err);
@@ -64,31 +68,72 @@ export class ProviderAggregator {
 
     try {
       if (id.startsWith('kt-')) {
-        return await this.kitsu.getById(id);
+        const kitsuItem = await this.kitsu.getById(id);
+        if (kitsuItem) return kitsuItem;
       }
     } catch (err) {
       console.warn('[ProviderAggregator] Kitsu getById failed:', err);
     }
 
-    return null;
+    // 2. Offline fallback to mock catalog if upstream failed
+    return MOCK_ANIME_CATALOG.find((a) => a.id === id) || null;
   }
 
-  public async getEpisodes(animeId: string): Promise<EpisodeItem[]> {
-    const mock = MOCK_ANIME_CATALOG.find((a) => a.id === animeId);
-    if (mock && mock.episodes.length > 0) {
-      return mock.episodes;
+  public async getFranchiseRelations(
+    id: string,
+    bypassCache: boolean = false
+  ): Promise<AnimeRelation[]> {
+    if (!this.options.offlineFallbackOnly) {
+      try {
+        if (id.startsWith('al-') || !id.startsWith('kt-')) {
+          const liveRelations = await this.anilist.getFranchiseRelations(id, bypassCache);
+          if (liveRelations.length > 0) {
+            return liveRelations;
+          }
+        }
+      } catch (err) {
+        console.warn('[ProviderAggregator] getFranchiseRelations failed:', err);
+      }
     }
 
+    const mock = MOCK_ANIME_CATALOG.find((a) => a.id === id);
+    return mock ? mock.relations : [];
+  }
+
+  public async getEpisodes(
+    animeId: string,
+    bypassCache: boolean = false,
+    knownAnime?: AnimeWork
+  ): Promise<EpisodeItem[]> {
     if (this.options.offlineFallbackOnly) {
-      return [];
+      const mock = knownAnime || MOCK_ANIME_CATALOG.find((a) => a.id === animeId);
+      return mock ? reconcileEpisodes(mock, mock.episodes || []) : [];
     }
 
+    let animeMeta: AnimeWork | null = knownAnime || null;
+    if (!animeMeta) {
+      try {
+        animeMeta = await this.getById(animeId, bypassCache);
+      } catch {
+        // ignore; try getEpisodes directly
+      }
+    }
+
+    let liveEpisodes: EpisodeItem[] = [];
     try {
-      return await this.anilist.getEpisodes(animeId);
+      liveEpisodes = await this.anilist.getEpisodes(animeId, bypassCache);
     } catch (err) {
       console.warn('[ProviderAggregator] Failed to fetch episodes from AniList:', err);
-      return [];
     }
+
+    if (animeMeta) {
+      return reconcileEpisodes(animeMeta, [...(animeMeta.episodes || []), ...liveEpisodes]);
+    }
+
+    if (liveEpisodes.length > 0) return liveEpisodes;
+
+    const mock = MOCK_ANIME_CATALOG.find((a) => a.id === animeId);
+    return mock ? reconcileEpisodes(mock, mock.episodes) : [];
   }
 
   public async getWeeklySchedule(options: ProviderScheduleOptions): Promise<AnimeWork[]> {
@@ -98,7 +143,7 @@ export class ProviderAggregator {
 
     try {
       const liveSchedule = await this.anilist.getAiringSchedule(options);
-      if (liveSchedule.length > 0) return liveSchedule;
+      if (liveSchedule.length > 0) return enrichMissingEnglishTitles(liveSchedule, 4);
     } catch (err) {
       console.warn('[ProviderAggregator] Live schedule failed, falling back to mock catalog:', err);
     }
@@ -113,7 +158,7 @@ export class ProviderAggregator {
 
     try {
       const liveSeasonal = await this.anilist.getSeasonal(season, year);
-      if (liveSeasonal.length > 0) return liveSeasonal;
+      if (liveSeasonal.length > 0) return enrichMissingEnglishTitles(liveSeasonal, 3);
     } catch (err) {
       console.warn('[ProviderAggregator] Seasonal query failed, using offline catalog:', err);
     }
@@ -128,7 +173,7 @@ export class ProviderAggregator {
 
     try {
       const results = await this.anilist.getExplore(options);
-      if (results.length > 0) return results;
+      if (results.length > 0) return enrichMissingEnglishTitles(results, 4);
     } catch (err) {
       console.warn('[ProviderAggregator] AniList explore failed, falling back to mock catalog:', err);
     }

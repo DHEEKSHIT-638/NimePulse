@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
-import { X, Trash2, Star, Plus, Minus, Loader2 } from 'lucide-react';
+import { X, Trash2, Plus, Minus } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import clsx from 'clsx';
 
 interface EditTrackModalProps {
@@ -21,17 +23,39 @@ export function EditTrackModal({
   onUpdated,
   onDeleted
 }: EditTrackModalProps) {
+  const { titleLanguage } = useSettings();
+  const [status, setStatus] = useState<UserTrackingStatus>(record?.status || 'WATCHING');
+  const [episodesWatched, setEpisodesWatched] = useState<number>(record?.episodesWatched || 0);
+  const [userScore, setUserScore] = useState<number | null>(record?.userScore ?? null);
+  const [notes, setNotes] = useState<string>(record?.notes || '');
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  useEffect(() => {
+    if (record) {
+      setStatus(record.status);
+      setEpisodesWatched(record.episodesWatched);
+      setUserScore(record.userScore);
+      setNotes(record.notes || '');
+      setConfirmingDelete(false);
+    }
+  }, [record]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !record) return null;
 
   const anime = record.anime;
   const totalEpisodes = anime?.episodesAnnounced ?? null;
-
-  const [status, setStatus] = useState<UserTrackingStatus>(record.status);
-  const [episodesWatched, setEpisodesWatched] = useState<number>(record.episodesWatched);
-  const [userScore, setUserScore] = useState<number | null>(record.userScore);
-  const [notes, setNotes] = useState<string>(record.notes || '');
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const displayTitle = anime ? resolveDisplayTitle(anime, titleLanguage) : 'Anime';
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -58,7 +82,8 @@ export function EditTrackModal({
   };
 
   const handleDelete = async () => {
-    if (!confirm(`Are you sure you want to remove "${anime?.canonicalTitle || 'this anime'}" from your library?`)) {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
       return;
     }
 
@@ -68,6 +93,7 @@ export function EditTrackModal({
         method: 'DELETE'
       });
       if (res.ok) {
+        setConfirmingDelete(false);
         onDeleted();
         onClose();
       }
@@ -99,7 +125,7 @@ export function EditTrackModal({
         <div className="p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/40">
           <div>
             <h3 className="text-base font-syne font-bold text-white line-clamp-1">
-              Edit {anime?.canonicalTitle}
+              Edit {displayTitle}
             </h3>
             <span className="text-xs text-slate-400 font-space">Configure personal watch tracking</span>
           </div>
@@ -211,16 +237,37 @@ export function EditTrackModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-white/[0.08] flex items-center justify-between bg-black/40">
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 px-3 py-2 rounded-xl hover:bg-rose-950/40 transition-colors cursor-pointer font-space"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Remove Series</span>
-          </button>
+        <div className="p-4 border-t border-white/[0.08] flex items-center justify-between gap-2 bg-black/40">
+          {confirmingDelete ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isDeleting}
+                className="flex items-center gap-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-xl transition-colors cursor-pointer font-space"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Removing...' : 'Confirm Remove'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="text-xs text-slate-400 hover:text-white px-2 py-1.5 rounded-lg cursor-pointer font-space"
+              >
+                Keep
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={isDeleting}
+              className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 px-3 py-2 rounded-xl hover:bg-rose-950/40 transition-colors cursor-pointer font-space"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Remove Series</span>
+            </button>
+          )}
 
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={onClose}>

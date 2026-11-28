@@ -4,6 +4,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AnimeWork } from '@/lib/types/anime';
 import { Search, X, Plus, Check, Loader2, Tv, Film, Flame, Star, ArrowRight } from 'lucide-react';
 import { CertaintyPill } from '../ui/CertaintyPill';
+import { AnimeImage } from '../ui/AnimeImage';
+import { TruncatedTitle } from '../ui/TruncatedTitle';
+import { RelationsTriggerButton } from '../anime/RelationsModal';
+import { ChibiSearchLoader } from './ChibiSearchLoader';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
 import Link from 'next/link';
 import clsx from 'clsx';
 
@@ -14,6 +20,7 @@ interface SearchModalProps {
 }
 
 export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalProps) {
+  const { titleLanguage } = useSettings();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AnimeWork[]>([]);
   const [trending, setTrending] = useState<AnimeWork[]>([]);
@@ -191,23 +198,8 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             </div>
           )}
 
-          {/* Loading Skeletons while searching */}
-          {query && isLoading && (
-            <div className="space-y-2.5 py-2">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center gap-3.5 animate-pulse"
-                >
-                  <div className="w-12 h-16 rounded-xl bg-white/[0.05] shrink-0" />
-                  <div className="space-y-2 flex-1">
-                    <div className="h-4 w-40 rounded-md bg-white/[0.05]" />
-                    <div className="h-3 w-28 rounded-md bg-white/[0.03]" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Loading Chibi Luffy Search Layer above Skeletons */}
+          {query && isLoading && <ChibiSearchLoader query={query} />}
 
           {/* No results message (only shown when done loading) */}
           {query && !isLoading && results.length === 0 && (
@@ -225,27 +217,30 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             (query ? results : trending).map((anime) => {
               const isAdded = addedIds.has(anime.id);
               const isAdding = addingId === anime.id;
+              const displayTitle = resolveDisplayTitle(anime, titleLanguage);
+              const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
 
               return (
                 <div
                   key={anime.id}
-                  className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/40 flex items-center justify-between gap-3 transition-all duration-200 group"
+                  className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/45 flex items-center justify-between gap-3 transition-colors duration-200 group"
                 >
                   <Link
                     href={`/anime/${anime.id}`}
                     onClick={onClose}
                     className="flex items-center gap-3.5 min-w-0 flex-1"
                   >
-                    <img
-                      src={anime.coverImage.large}
-                      alt={anime.canonicalTitle}
-                      className="w-12 h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform"
+                    <AnimeImage
+                      coverImage={anime.coverImage}
+                      alt={displayTitle}
+                      accentColor={anime.coverImage?.color}
+                      className="w-12 h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform duration-200"
                     />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-medium bg-white/[0.05] border border-white/10 text-slate-300">
                           {anime.format === 'MOVIE' ? (
-                            <Film className="w-3 h-3 text-cyan-400" />
+                            <Film className="w-3 h-3 text-rose-400" />
                           ) : (
                             <Tv className="w-3 h-3 text-cyan-400" />
                           )}
@@ -263,41 +258,58 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                         </span>
                         <CertaintyPill certainty={anime.episodeCountCertainty} />
                       </div>
-                      <h3 className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
-                        {anime.canonicalTitle}
-                      </h3>
-                      <p className="text-xs text-slate-400 truncate font-space">
-                        {anime.titles.romaji}
-                        {anime.titles.native ? ` • ${anime.titles.native}` : ''}
-                      </p>
+                      <TruncatedTitle
+                        as="h3"
+                        text={displayTitle}
+                        className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors"
+                      />
+                      {subTitle && (
+                        <p className="text-xs text-slate-400 truncate font-space">
+                          {subTitle}
+                        </p>
+                      )}
                     </div>
                   </Link>
 
-                  {/* Quick Add Action */}
-                  <button
-                    onClick={() => handleQuickAdd(anime)}
-                    disabled={isAdded || isAdding}
-                    className={clsx(
-                      'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
-                      isAdded
-                        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
-                        : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
-                    )}
-                  >
-                    {isAdding ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : isAdded ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Tracked</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Track</span>
-                      </>
-                    )}
-                  </button>
+                  {/* Quick Actions: Seasons + Track */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <RelationsTriggerButton
+                      animeId={anime.id}
+                      animeTitle={anime.canonicalTitle}
+                      animeTitles={anime.titles}
+                      animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+                      accentColor={anime.coverImage?.color}
+                      initialRelations={anime.relations}
+                      label="Seasons"
+                      compact
+                      onNavigate={onClose}
+                    />
+
+                    <button
+                      onClick={() => handleQuickAdd(anime)}
+                      disabled={isAdded || isAdding}
+                      className={clsx(
+                        'px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
+                        isAdded
+                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
+                          : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
+                      )}
+                    >
+                      {isAdding ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : isAdded ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Tracked</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Track</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               );
             })}

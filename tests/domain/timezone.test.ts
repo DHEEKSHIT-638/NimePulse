@@ -3,7 +3,8 @@ import {
   formatInTimezone,
   formatJST,
   parseJSTLateNight,
-  groupEpisodesByDay
+  groupEpisodesByDay,
+  getScheduleWeekWindow
 } from '@/lib/domain/timezone';
 import { ScheduleEvent } from '@/lib/types/schedule';
 
@@ -105,5 +106,16 @@ describe('Timezone & Broadcast Schedule Conversions', () => {
     // Exactly one day is marked as isToday
     const todayCount = grouped.filter((d) => d.isToday).length;
     expect(todayCount).toBe(1);
+  });
+
+  it('computes full 7-day local calendar window including month rollovers', () => {
+    // 2026-11-25T11:00:00Z = 2026-11-25 16:30 IST; 7-day window is 2026-11-25 .. 2026-12-01
+    const refDate = new Date('2026-11-25T11:00:00.000Z');
+    const win = getScheduleWeekWindow('Asia/Kolkata', refDate);
+
+    expect(win.startDateStr).toBe('2026-11-25');
+    expect(win.endDateStr).toBe('2026-12-01');
+    expect(formatInTimezone(win.startUnix, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss')).toBe('2026-11-25 00:00:00');
+    expect(formatInTimezone(win.endUnix, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss')).toBe('2026-12-01 23:59:59');
   });
 });

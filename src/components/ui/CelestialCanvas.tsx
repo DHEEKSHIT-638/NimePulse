@@ -10,8 +10,8 @@ interface Particle {
   size: number;
   alpha: number;
   baseAlpha: number;
-  pulseSpeed: number;
   color: string;
+  hasGlow: boolean;
 }
 
 export function CelestialCanvas() {
@@ -24,33 +24,61 @@ export function CelestialCanvas() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isFinePointer =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-    // Color palette for cosmic stars
+    let animationFrameId = 0;
+    let isRunning = false;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const setupSize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    setupSize();
+
+    // Richer, tastefully vibrant cosmic starlight palette
     const colors = [
-      'rgba(99, 102, 241, ', // Electric Indigo
-      'rgba(6, 182, 212, ',  // Cyan
-      'rgba(139, 92, 246, ', // Vivid Violet
-      'rgba(248, 250, 252, ' // Pure Starlight
+      'rgba(99, 102, 241, ',  // Electric Indigo
+      'rgba(6, 182, 212, ',   // Neon Cyan
+      'rgba(244, 63, 94, ',   // Sakura Rose
+      'rgba(251, 191, 36, ',  // Solar Amber
+      'rgba(167, 139, 250, ', // Orchid Violet
+      'rgba(248, 250, 252, '  // Pure Starlight
     ];
 
-    const particleCount = Math.min(Math.floor((width * height) / 14000), 100);
+    // Keep particle count light on mobile/low-power screens
+    const divisor = width < 768 ? 26000 : 18000;
+    const maxParticles = width < 768 ? 36 : 68;
+    const particleCount = Math.min(Math.floor((width * height) / divisor), maxParticles);
     const particles: Particle[] = [];
 
     for (let i = 0; i < particleCount; i++) {
-      const baseAlpha = Math.random() * 0.5 + 0.15;
+      const baseAlpha = Math.random() * 0.45 + 0.18;
+      const size = Math.random() * 1.7 + 0.6;
       particles.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.25,
-        vy: (Math.random() - 0.5) * 0.25,
-        size: Math.random() * 1.8 + 0.6,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: (Math.random() - 0.5) * 0.22,
+        size,
         alpha: baseAlpha,
         baseAlpha,
-        pulseSpeed: Math.random() * 0.02 + 0.008,
-        color: colors[Math.floor(Math.random() * colors.length)]
+        color: colors[Math.floor(Math.random() * colors.length)],
+        hasGlow: size > 1.65
       });
     }
 
@@ -63,95 +91,109 @@ export function CelestialCanvas() {
     };
 
     const handleResize = () => {
-      if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      setupSize();
+      if (prefersReducedMotion) drawFrame(0);
     };
 
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    if (isFinePointer && !prefersReducedMotion) {
+      window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    }
     window.addEventListener('resize', handleResize);
 
     let time = 0;
 
-    const render = () => {
-      time += 0.03;
+    const drawFrame = (dtStep: number) => {
+      time += dtStep;
       ctx.clearRect(0, 0, width, height);
 
-      // Draw faint celestial nebula glow spots
-      const gradient = ctx.createRadialGradient(
-        width * 0.8,
-        height * 0.15,
-        50,
-        width * 0.8,
-        height * 0.15,
-        width * 0.6
-      );
-      gradient.addColorStop(0, 'rgba(99, 102, 241, 0.045)');
-      gradient.addColorStop(0.5, 'rgba(6, 182, 212, 0.02)');
-      gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, height);
-
-      // Bottom left cosmic accent
-      const gradient2 = ctx.createRadialGradient(
-        width * 0.15,
-        height * 0.85,
-        40,
-        width * 0.15,
-        height * 0.85,
-        width * 0.5
-      );
-      gradient2.addColorStop(0, 'rgba(139, 92, 246, 0.04)');
-      gradient2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = gradient2;
-      ctx.fillRect(0, 0, width, height);
-
-      // Update and draw particles
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        // Cosmic drift
-        p.x += p.vx;
-        p.y += p.vy;
+        if (dtStep > 0) {
+          p.x += p.vx;
+          p.y += p.vy;
 
-        // Wrap around bounds
-        if (p.x < 0) p.x = width;
-        if (p.x > width) p.x = 0;
-        if (p.y < 0) p.y = height;
-        if (p.y > height) p.y = 0;
+          if (p.x < 0) p.x = width;
+          if (p.x > width) p.x = 0;
+          if (p.y < 0) p.y = height;
+          if (p.y > height) p.y = 0;
 
-        // Gentle scintillation
-        p.alpha = p.baseAlpha + Math.sin(time + i) * 0.2;
-        if (p.alpha < 0.05) p.alpha = 0.05;
+          p.alpha = p.baseAlpha + Math.sin(time + i) * 0.18;
 
-        // Mouse interaction: subtle repulsion/sway
-        const dx = mouseX - p.x;
-        const dy = mouseY - p.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 120) {
-          const force = (120 - dist) / 120;
-          p.x -= (dx / dist) * force * 1.5;
-          p.y -= (dy / dist) * force * 1.5;
+          if (isFinePointer && mouseX > 0) {
+            const dx = mouseX - p.x;
+            const dy = mouseY - p.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 12000 && distSq > 1) {
+              const dist = Math.sqrt(distSq);
+              const force = (110 - dist) / 110;
+              p.x -= (dx / dist) * force * 1.1;
+              p.y -= (dy / dist) * force * 1.1;
+            }
+          }
         }
 
-        // Render star
+        const clampedAlpha = Math.max(0.08, Math.min(0.85, p.alpha));
+
+        // Soft outer halo without expensive canvas shadowBlur
+        if (p.hasGlow) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+          ctx.fillStyle = `${p.color}${(clampedAlpha * 0.22).toFixed(2)})`;
+          ctx.fill();
+        }
+
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `${p.color}${Math.max(0.05, Math.min(0.9, p.alpha))})`;
-        ctx.shadowBlur = p.size > 1.4 ? 6 : 0;
-        ctx.shadowColor = 'rgba(6, 182, 212, 0.6)';
+        ctx.fillStyle = `${p.color}${clampedAlpha.toFixed(2)})`;
         ctx.fill();
-        ctx.shadowBlur = 0;
       }
+    };
 
+    if (prefersReducedMotion) {
+      drawFrame(0);
+      return () => {
+        window.removeEventListener('resize', handleResize);
+      };
+    }
+
+    const render = () => {
+      if (!isRunning) return;
+      drawFrame(0.025);
       animationFrameId = requestAnimationFrame(render);
     };
 
-    animationFrameId = requestAnimationFrame(render);
+    const startLoop = () => {
+      if (isRunning || document.hidden) return;
+      isRunning = true;
+      animationFrameId = requestAnimationFrame(render);
+    };
+
+    const stopLoop = () => {
+      isRunning = false;
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
-      window.removeEventListener('mousemove', handleMouseMove);
+      stopLoop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (isFinePointer) {
+        window.removeEventListener('mousemove', handleMouseMove);
+      }
       window.removeEventListener('resize', handleResize);
     };
   }, []);
@@ -159,7 +201,7 @@ export function CelestialCanvas() {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 pointer-events-none z-0 opacity-70"
+      className="fixed inset-0 pointer-events-none z-0 opacity-75"
       aria-hidden="true"
     />
   );

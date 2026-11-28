@@ -4,7 +4,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ScheduleEvent } from '@/lib/types/schedule';
 import { CountdownClock } from '../ui/CountdownClock';
 import { CertaintyPill } from '../ui/CertaintyPill';
-import { ChevronLeft, ChevronRight, Plus, Check, ArrowRight, Radio, Sparkles, Tv, Clock, Star } from 'lucide-react';
+import { AnimeImage } from '../ui/AnimeImage';
+import { TruncatedTitle } from '../ui/TruncatedTitle';
+import { RelationsTriggerButton } from '../anime/RelationsModal';
+import { useSettings } from '@/components/providers/SettingsProvider';
+import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { sanitizeCssUrl } from '@/lib/security/validators';
+import { ChevronLeft, ChevronRight, Plus, Check, ArrowRight, Radio, Tv, Clock } from 'lucide-react';
 import Link from 'next/link';
 import clsx from 'clsx';
 
@@ -14,6 +20,7 @@ interface SpotlightCarouselProps {
 }
 
 export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselProps) {
+  const { titleLanguage } = useSettings();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -60,6 +67,12 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
   if (count === 0) return null;
 
   const current = uniqueShows[currentIndex] || uniqueShows[0];
+  const displayTitle = resolveDisplayTitle(
+    { canonicalTitle: current.animeTitle, titles: current.animeTitles },
+    titleLanguage
+  );
+  const accentColor = current.accentColor || '#06B6D4';
+  const safeBackdropUrl = sanitizeCssUrl(current.animeCover);
 
   const handlePrev = () => {
     setCurrentIndex((prev) => (prev - 1 + count) % count);
@@ -73,28 +86,41 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="relative overflow-hidden rounded-3xl border border-white/[0.12] bg-[#090C16] shadow-2xl p-6 sm:p-8 transition-all"
+      className="relative rounded-3xl border border-white/[0.12] bg-[#090C16] shadow-2xl p-6 sm:p-8 transition-colors duration-300"
     >
-      {/* Ambient blurred backdrop artwork */}
-      <div
-        className="absolute inset-0 bg-cover bg-center opacity-20 blur-3xl scale-110 pointer-events-none transition-all duration-700"
-        style={{ backgroundImage: `url(${current.animeCover})` }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#060810] via-[#090C16]/90 to-[#060810]/70 pointer-events-none" />
+      {/* Contained backdrop layer so hover tooltips never clip */}
+      <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
+        {/* Top prism border accent */}
+        <div
+          className="absolute top-0 left-0 right-0 h-[2.5px] z-20"
+          style={{ background: `linear-gradient(90deg, ${accentColor}, #6366F1, #06B6D4, #FB7185)` }}
+        />
 
-      {/* Kanji watermark */}
-      <span className="kanji-watermark -bottom-6 -right-6 text-9xl text-white">放送</span>
+        {/* Ambient blurred backdrop artwork */}
+        {safeBackdropUrl && (
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-20 blur-2xl scale-110 transition-opacity duration-500"
+            style={{ backgroundImage: `url(${safeBackdropUrl})` }}
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#060810] via-[#090C16]/90 to-[#060810]/75" />
+      </div>
 
       {/* Slide Content */}
-      <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 sm:gap-8 min-h-[170px]">
+      <div key={current.episodeId} className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 sm:gap-8 min-h-[170px] animate-fade-in">
         {/* Left Column: Media + Titles */}
-        <div className="flex items-start sm:items-center gap-5 min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0 flex-1 w-full">
           <Link href={`/anime/${current.animeId}`} className="shrink-0 group">
-            <div className="relative overflow-hidden rounded-2xl border-2 border-cyan-500/30 group-hover:border-cyan-400 transition-all shadow-xl shadow-cyan-950/40">
-              <img
+            <div
+              className="relative w-24 h-32 sm:w-28 sm:h-40 overflow-hidden rounded-2xl border-2 transition-colors duration-200 shadow-xl bg-[#0A0D18]"
+              style={{ borderColor: `${accentColor}75` }}
+            >
+              <AnimeImage
                 src={current.animeCover}
-                alt={current.animeTitle}
-                className="w-20 h-28 sm:w-28 sm:h-38 object-cover group-hover:scale-105 transition-transform duration-300"
+                alt={displayTitle}
+                accentColor={accentColor}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                loading="eager"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center p-2">
                 <span className="text-[10px] text-cyan-300 font-space font-medium">View Intel</span>
@@ -105,56 +131,82 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
           <div className="min-w-0 flex-1 space-y-2">
             {/* Top metadata tags */}
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono-numbers uppercase tracking-wider bg-cyan-950/80 text-cyan-300 border border-cyan-700/60 shadow-sm">
-                <Radio className="w-2.5 h-2.5 text-cyan-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono-numbers uppercase tracking-wider bg-gradient-to-r from-cyan-950/90 to-indigo-950/90 text-cyan-300 border border-cyan-500/45 shadow-sm">
+                <Radio className="w-2.5 h-2.5 text-rose-400 animate-pulse" />
                 <span>Featured Spotlight #{currentIndex + 1}</span>
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-white/[0.06] border border-white/10 text-slate-300">
-                <Tv className="w-3 h-3 text-cyan-400" />
+                <Tv className="w-3 h-3 text-amber-400" />
                 {current.format || 'TV'}
               </span>
               <CertaintyPill certainty={current.certainty} />
             </div>
 
-            {/* Title */}
+            {/* Title with non-overlapping full-title tooltip when truncated */}
             <div>
-              <Link href={`/anime/${current.animeId}`} className="group">
-                <h2 className="text-xl sm:text-2xl lg:text-3xl font-syne font-extrabold text-white tracking-tight group-hover:text-cyan-300 transition-colors line-clamp-1">
-                  {current.animeTitle}
-                </h2>
+              <Link
+                href={`/anime/${current.animeId}?from=schedule`}
+                className="group block max-w-full"
+                aria-label={displayTitle}
+              >
+                <TruncatedTitle
+                  as="h2"
+                  text={displayTitle}
+                  className="text-xl sm:text-2xl lg:text-3xl font-syne font-extrabold text-white tracking-tight group-hover:text-cyan-300 transition-colors"
+                />
               </Link>
-              <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-400 font-space truncate mt-0.5">
-                <span className="text-cyan-400 font-semibold">Episode {current.episodeNumber}</span>
-                <span>•</span>
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-300 font-space truncate mt-0.5">
+                <span className="text-cyan-300 font-semibold">Episode {current.episodeNumber}</span>
+                <span className="text-slate-500">•</span>
                 <span>Japan Air Time: {current.jstTimeString} JST</span>
               </div>
             </div>
 
-            {/* Episode Announcement Note */}
-            <p className="text-xs text-slate-400 font-space line-clamp-2 max-w-xl leading-relaxed">
-              Synchronized with Tokyo broadcast stations. Ticking live to exact on-air satellite transmission.
-            </p>
+            {/* Studio & Genre Metadata */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              {current.studios?.slice(0, 1).map((studio) => (
+                <span
+                  key={studio}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/70 text-indigo-200 border border-indigo-500/35"
+                >
+                  {studio}
+                </span>
+              ))}
+              {current.genres?.slice(0, 3).map((genre) => (
+                <span
+                  key={genre}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-space bg-white/[0.04] text-slate-300 border border-white/10"
+                >
+                  {genre}
+                </span>
+              ))}
+              {(!current.genres || current.genres.length === 0) && (
+                <span className="text-xs text-slate-400 font-space">
+                  Upcoming broadcast in your selected local timezone.
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Right Column: Countdown + Actions */}
         <div className="w-full lg:w-auto flex flex-col items-start lg:items-end gap-3.5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-white/[0.08]">
           <div className="w-full sm:w-auto">
-            <div className="text-[10px] font-mono-numbers uppercase tracking-wider text-slate-400 mb-1 flex items-center lg:justify-end gap-1.5">
-              <Clock className="w-3 h-3 text-cyan-400" />
+            <div className="text-[10px] font-mono-numbers uppercase tracking-wider text-slate-300 mb-1 flex items-center lg:justify-end gap-1.5">
+              <Clock className="w-3 h-3 text-amber-400" />
               <span>Broadcast Transmission In</span>
             </div>
             <CountdownClock airingAtUnix={current.airingAtUnix} size="lg" />
           </div>
 
-          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
             <button
               onClick={() => onTrackToggle(current.animeId)}
               className={clsx(
-                'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-lg',
+                'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-lg',
                 current.isTracked
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/50 hover:bg-emerald-900/60'
-                  : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-cyan-950/50'
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-900/60'
+                  : 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 hover:from-indigo-500 hover:via-cyan-500 hover:to-rose-400 text-white shadow-cyan-950/50'
               )}
             >
               {current.isTracked ? (
@@ -170,8 +222,19 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
               )}
             </button>
 
+            <RelationsTriggerButton
+              animeId={current.animeId}
+              animeTitle={current.animeTitle}
+              animeTitles={current.animeTitles}
+              animeCover={current.animeCover}
+              accentColor={accentColor}
+              initialRelations={current.relations}
+              label="Seasons"
+              className="py-2"
+            />
+
             <Link
-              href={`/anime/${current.animeId}`}
+              href={`/anime/${current.animeId}?from=schedule`}
               className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white text-xs font-space font-semibold flex items-center gap-1.5 transition-all shadow-sm group"
             >
               <span>Full Intel</span>

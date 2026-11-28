@@ -1,12 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import {
+  isValidAnimeId,
+  safeErrorMessage,
+  sanitizeIntRange,
+  sanitizeScore,
+  sanitizeText,
+  sanitizeTrackingStatus
+} from '@/lib/security/validators';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: animeId } = await params;
+  if (!isValidAnimeId(animeId)) {
+    return NextResponse.json({ error: 'Invalid anime identifier' }, { status: 400 });
+  }
+
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
 
@@ -21,11 +33,11 @@ export async function PATCH(
     const { episodesWatched, status, userScore, notes } = body;
 
     let updatedEpisodes = existing.episodesWatched;
-    if (typeof episodesWatched === 'number') {
-      updatedEpisodes = Math.max(0, episodesWatched);
+    if (episodesWatched !== undefined) {
+      updatedEpisodes = sanitizeIntRange(episodesWatched, 0, 5000, existing.episodesWatched);
     }
 
-    let updatedStatus = status || existing.status;
+    let updatedStatus = status !== undefined ? sanitizeTrackingStatus(status, existing.status) : existing.status;
     let completedAt = existing.completedAt;
 
     const anime = db.anime.get(animeId);
@@ -39,8 +51,8 @@ export async function PATCH(
       userId,
       episodesWatched: updatedEpisodes,
       status: updatedStatus,
-      userScore: userScore !== undefined ? userScore : existing.userScore,
-      notes: notes !== undefined ? notes : existing.notes,
+      userScore: userScore !== undefined ? sanitizeScore(userScore) : existing.userScore,
+      notes: notes !== undefined ? sanitizeText(notes, 2000) : existing.notes,
       completedAt,
       updatedAt: new Date().toISOString()
     };
@@ -54,10 +66,10 @@ export async function PATCH(
     });
 
     return isNew ? attachSessionCookie(res, userId) : res;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(`[API /api/library/${animeId}] PATCH Error:`, error);
     return NextResponse.json(
-      { error: 'Failed to update library item', message: error.message },
+      { error: 'Failed to update library item', message: safeErrorMessage(error, 'Failed to update library item') },
       { status: 500 }
     );
   }
@@ -68,6 +80,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: animeId } = await params;
+  if (!isValidAnimeId(animeId)) {
+    return NextResponse.json({ error: 'Invalid anime identifier' }, { status: 400 });
+  }
+
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
 
@@ -83,10 +99,10 @@ export async function DELETE(
     });
 
     return isNew ? attachSessionCookie(res, userId) : res;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(`[API /api/library/${animeId}] DELETE Error:`, error);
     return NextResponse.json(
-      { error: 'Failed to delete library item', message: error.message },
+      { error: 'Failed to delete library item', message: safeErrorMessage(error, 'Failed to delete library item') },
       { status: 500 }
     );
   }

@@ -9,14 +9,86 @@ import {
 } from '../types/anime';
 import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions, ProviderExploreOptions } from './types';
 import { globalCache } from '../cache/memoryCache';
+import { extractEnglishFromSynonyms } from '../domain/titleResolver';
+import { reconcileEpisodes } from '../domain/episodeReconciler';
+import { fetchWithTimeout } from './fetchWithTimeout';
 
 const ANILIST_URL = process.env.ANILIST_API_URL || 'https://graphql.anilist.co';
+const FALLBACK_POSTER_URL = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx195516-MJpUZlOberqH.jpg';
+
+const ALLOWED_NON_ANIME_FORMATS = new Set(['MANGA', 'NOVEL', 'ONE_SHOT']);
+
+function mapAniListRelationEdge(edge: any, isDirectRelation: boolean = true): AnimeRelation {
+  const relSynonyms: string[] = Array.isArray(edge.node.synonyms) ? edge.node.synonyms : [];
+  const relEnglish =
+    edge.node.title?.english?.trim() ||
+    extractEnglishFromSynonyms(relSynonyms, edge.node.title?.romaji) ||
+    null;
+
+  return {
+    id: `al-${edge.node.id}`,
+    relationType: edge.relationType || 'OTHER',
+    title: relEnglish || edge.node.title?.romaji || 'Related Title',
+    titles: {
+      romaji: edge.node.title?.romaji || undefined,
+      english: relEnglish,
+      native: edge.node.title?.native || null,
+      synonyms: relSynonyms
+    },
+    format: (edge.node.format || 'TV') as AnimeFormat,
+    status: (edge.node.status || 'FINISHED') as AiringStatus,
+    seasonYear: edge.node.seasonYear || null,
+    episodes: edge.node.episodes || null,
+    coverImage: edge.node.coverImage?.large || edge.node.coverImage?.medium || null,
+    accentColor: edge.node.coverImage?.color || null,
+    isDirectRelation
+  };
+}
+
+function deriveScheduledSeasonTotal(media: any): number | null {
+  const nodes: Array<{ episode?: number; airingAt?: number }> = media.airingSchedule?.nodes || [];
+  if (nodes.length < 4 || nodes.length >= 50) return null;
+
+  const epNumbers = nodes
+    .map((n) => Number(n?.episode))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  if (epNumbers.length < 4) return null;
+
+  const minEp = Math.min(...epNumbers);
+  const maxEp = Math.max(...epNumbers);
+  // Seasonal cours with omitted top-level `episodes` still list 1..maxEp contiguously in airingSchedule.
+  // True long-runners (One Piece, Detective Conan, Shin Chan) start at ep >> 1 and hit the 50-row cap.
+  if (minEp !== 1 || maxEp >= 50 || epNumbers.length < maxEp) return null;
+
+  const nextEp = Number(media.nextAiringEpisode?.episode || 0);
+  if (nextEp > maxEp) return null;
+
+  return maxEp;
+}
 
 export function normalizeAniListMedia(media: any): AnimeWork {
-  const isUnannounced = media.episodes === null || media.episodes === undefined || media.episodes === 0;
-  const certainty: ScheduleCertainty = isUnannounced ? 'UNANNOUNCED' : 'CONFIRMED';
+  const scheduledTotal =
+    media.episodes === null || media.episodes === undefined || media.episodes === 0
+      ? deriveScheduledSeasonTotal(media)
+      : null;
+  const resolvedEpisodesCount =
+    typeof media.episodes === 'number' && media.episodes > 0
+      ? media.episodes
+      : scheduledTotal;
+  const isUnannounced = resolvedEpisodesCount === null;
+  const certainty: ScheduleCertainty =
+    typeof media.episodes === 'number' && media.episodes > 0
+      ? 'CONFIRMED'
+      : scheduledTotal !== null
+      ? 'REPORTED'
+      : 'UNANNOUNCED';
 
-  const canonicalTitle = media.title?.english || media.title?.romaji || 'Unknown Anime';
+  const synonyms: string[] = Array.isArray(media.synonyms) ? media.synonyms : [];
+  const resolvedEnglish =
+    media.title?.english?.trim() ||
+    extractEnglishFromSynonyms(synonyms, media.title?.romaji) ||
+    null;
+  const canonicalTitle = resolvedEnglish || media.title?.romaji || 'Unknown Anime';
 
   // Broadcast schedule parsing
   let dayOfWeek: string | null = null;
@@ -35,14 +107,15 @@ export function normalizeAniListMedia(media: any): AnimeWork {
     timeJST = `${String(standardAirHour).padStart(2, '0')}:${String(standardAirMinute).padStart(2, '0')}`;
   }
 
-  // Relations mapping
-  const relations: AnimeRelation[] = (media.relations?.edges || []).map((edge: any) => ({
-    id: `al-${edge.node.id}`,
-    relationType: edge.relationType,
-    title: edge.node.title?.english || edge.node.title?.romaji || 'Related Title',
-    format: (edge.node.format || 'TV') as AnimeFormat,
-    status: (edge.node.status || 'FINISHED') as AiringStatus
-  }));
+  // Relations mapping (filter to ANIME only so users never hit broken manga links)
+  const relations: AnimeRelation[] = (media.relations?.edges || [])
+    .filter((edge: any) => {
+      if (!edge?.node) return false;
+      if (edge.node.type && edge.node.type !== 'ANIME') return false;
+      if (edge.node.format && ALLOWED_NON_ANIME_FORMATS.has(edge.node.format)) return false;
+      return true;
+    })
+    .map((edge: any) => mapAniListRelationEdge(edge, true));
 
   // Streaming links mapping
   const externalLinks: ExternalStreamingLink[] = (media.externalLinks || [])
@@ -52,15 +125,33 @@ export function normalizeAniListMedia(media: any): AnimeWork {
       url: l.url
     }));
 
-  // Episodes array from historical airingSchedule if present
-  const episodes: EpisodeItem[] = (media.airingSchedule?.nodes || []).map((node: any) => ({
+  // Streaming episode titles (e.g. "Episode 1 - The Journey's End")
+  const streamingTitles = new Map<number, string>();
+  if (Array.isArray(media.streamingEpisodes)) {
+    for (const st of media.streamingEpisodes) {
+      const rawTitle = typeof st?.title === 'string' ? st.title.trim() : '';
+      if (!rawTitle) continue;
+      const match = rawTitle.match(/^(?:Episode\s*)?(\d+)\s*[-–:.]\s*(.+)$/i);
+      if (match) {
+        const epNum = parseInt(match[1], 10);
+        if (Number.isFinite(epNum) && epNum > 0 && !streamingTitles.has(epNum)) {
+          streamingTitles.set(epNum, match[2].trim());
+        }
+      }
+    }
+  }
+
+  const nowUnix = Math.floor(Date.now() / 1000);
+
+  // Episodes array from airingSchedule if present
+  const rawEpisodes: EpisodeItem[] = (media.airingSchedule?.nodes || []).map((node: any) => ({
     id: `ep-${media.id}-${node.episode}`,
     animeId: `al-${media.id}`,
     episodeNumber: node.episode,
-    title: `Episode ${node.episode}`,
+    title: streamingTitles.get(node.episode) || `Episode ${node.episode}`,
     airDateUtc: node.airingAt ? new Date(node.airingAt * 1000).toISOString() : null,
     airingAtUnix: node.airingAt || null,
-    isAired: Boolean(node.airingAt && node.airingAt < Math.floor(Date.now() / 1000)),
+    isAired: Boolean(node.airingAt && node.airingAt <= nowUnix),
     isSpecial: false,
     provenance: {
       source: 'anilist',
@@ -71,26 +162,9 @@ export function normalizeAniListMedia(media: any): AnimeWork {
     }
   }));
 
-  // Calculate episodes aired so far
-  let latestAired: number | null = null;
-  let airedCount = 0;
-
-  if (episodes.length > 0) {
-    const airedEpisodes = episodes.filter((e) => e.isAired);
-    airedCount = airedEpisodes.length;
-    latestAired = airedEpisodes.length > 0 ? Math.max(...airedEpisodes.map((e) => e.episodeNumber)) : null;
-  } else if (media.nextAiringEpisode?.episode) {
-    latestAired = Math.max(0, media.nextAiringEpisode.episode - 1);
-    airedCount = latestAired;
-  } else if (media.status === 'FINISHED' && media.episodes) {
-    latestAired = media.episodes;
-    airedCount = media.episodes;
-  }
-
   // Next episode schedule
   let nextEpisode = null;
   if (media.nextAiringEpisode) {
-    const nowUnix = Math.floor(Date.now() / 1000);
     const isOverdue = media.nextAiringEpisode.airingAt < nowUnix;
     nextEpisode = {
       episodeNumber: media.nextAiringEpisode.episode,
@@ -101,6 +175,45 @@ export function normalizeAniListMedia(media: any): AnimeWork {
       sourceNote: isOverdue ? 'Airing time has passed; awaiting provider broadcast verification' : undefined
     };
   }
+
+  // Calculate episodes aired so far
+  let latestAired: number | null = null;
+  let airedCount = 0;
+
+  if (media.status === 'FINISHED' && !isUnannounced && media.episodes) {
+    latestAired = media.episodes;
+    airedCount = media.episodes;
+  } else if (rawEpisodes.length > 0) {
+    const airedEpisodes = rawEpisodes.filter((e) => e.isAired);
+    airedCount = airedEpisodes.length;
+    latestAired = airedEpisodes.length > 0 ? Math.max(...airedEpisodes.map((e) => e.episodeNumber)) : null;
+  } else if (media.nextAiringEpisode?.episode) {
+    latestAired = Math.max(0, media.nextAiringEpisode.episode - 1);
+    airedCount = latestAired;
+  }
+
+  const provenance = {
+    source: 'anilist' as const,
+    externalId: String(media.id),
+    retrievedAt: new Date().toISOString(),
+    lastVerifiedAt: new Date().toISOString(),
+    confidence: 'CONFIRMED' as ScheduleCertainty
+  };
+
+  const statusVal = (media.status || 'RELEASING') as AiringStatus;
+  const episodes = reconcileEpisodes(
+    {
+      id: `al-${media.id}`,
+      status: statusVal,
+      episodesAnnounced: resolvedEpisodesCount,
+      latestAiredEpisode: latestAired,
+      nextEpisode,
+      provenance
+    },
+    rawEpisodes,
+    streamingTitles,
+    nowUnix
+  );
 
   const studios = (media.studios?.nodes || []).map((s: any) => s.name);
 
@@ -118,18 +231,18 @@ export function normalizeAniListMedia(media: any): AnimeWork {
       synonyms: media.synonyms || []
     },
     format: (media.format || 'TV') as AnimeFormat,
-    status: (media.status || 'RELEASING') as AiringStatus,
+    status: statusVal,
     synopsis: media.description ? media.description.replace(/<[^>]*>?/gm, '').trim() : null,
     coverImage: {
       extraLarge: media.coverImage?.extraLarge,
-      large: media.coverImage?.large || 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=500&auto=format&fit=crop',
-      medium: media.coverImage?.medium,
+      large: media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || FALLBACK_POSTER_URL,
+      medium: media.coverImage?.medium || media.coverImage?.large,
       color: media.coverImage?.color || '#6366f1'
     },
     bannerImage: media.bannerImage || null,
     genres: media.genres || [],
     studios,
-    episodesAnnounced: isUnannounced ? null : media.episodes,
+    episodesAnnounced: resolvedEpisodesCount,
     episodeCountCertainty: certainty,
     episodesAiredCount: airedCount,
     latestAiredEpisode: latestAired,
@@ -145,13 +258,7 @@ export function normalizeAniListMedia(media: any): AnimeWork {
     episodes,
     relations,
     externalLinks,
-    provenance: {
-      source: 'anilist',
-      externalId: String(media.id),
-      retrievedAt: new Date().toISOString(),
-      lastVerifiedAt: new Date().toISOString(),
-      confidence: 'CONFIRMED'
-    },
+    provenance,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
@@ -188,24 +295,37 @@ const MEDIA_FIELDS_FRAGMENT = `
     airingAt
     timeUntilAiring
   }
-  airingSchedule(notYetAired: false, perPage: 50) {
+  airingSchedule(perPage: 50) {
     nodes {
       id
       episode
       airingAt
     }
   }
+  streamingEpisodes {
+    title
+  }
   relations {
     edges {
       relationType
       node {
         id
+        type
         title {
           romaji
           english
+          native
         }
+        synonyms
         format
         status
+        seasonYear
+        episodes
+        coverImage {
+          large
+          medium
+          color
+        }
       }
     }
   }
@@ -218,45 +338,46 @@ const MEDIA_FIELDS_FRAGMENT = `
 export class AniListProvider implements AnimeProvider {
   public name: 'anilist' = 'anilist';
 
-  private async fetchGraphQL(query: string, variables: Record<string, any> = {}): Promise<any> {
+  private async fetchGraphQL(
+    query: string,
+    variables: Record<string, any> = {},
+    bypassCache: boolean = false
+  ): Promise<any> {
     const cacheKey = `al:raw:${query.trim()}:${JSON.stringify(variables)}`;
-    const cached = globalCache.get(cacheKey);
-    if (cached) {
-      return cached.data;
+    if (!bypassCache) {
+      const cached = globalCache.get(cacheKey);
+      if (cached) {
+        return cached.data;
+      }
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const response = await fetchWithTimeout(ANILIST_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({ query, variables }),
+      timeoutMs: 8500,
+      retries: 1,
+      label: 'AniList'
+    });
 
-    try {
-      const response = await fetch(ANILIST_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({ query, variables }),
-        signal: controller.signal
-      });
-
-      if (!response.ok) {
-        if (response.status === 429) {
-          throw new Error('AniList API rate limit reached (HTTP 429)');
-        }
-        throw new Error(`AniList API returned HTTP ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 429) {
+        throw new Error('AniList API rate limit reached (HTTP 429)');
       }
-
-      const json = await response.json();
-      if (json.errors && json.errors.length > 0) {
-        throw new Error(`AniList GraphQL error: ${json.errors[0].message}`);
-      }
-
-      // Cache raw response for 5 minutes (300,000ms) with 2-minute stale window
-      globalCache.set(cacheKey, json.data, 5 * 60 * 1000, 2 * 60 * 1000);
-      return json.data;
-    } finally {
-      clearTimeout(timeout);
+      throw new Error(`AniList API returned HTTP ${response.status}`);
     }
+
+    const json = await response.json();
+    if (json.errors && json.errors.length > 0) {
+      throw new Error(`AniList GraphQL error: ${json.errors[0].message}`);
+    }
+
+    // Cache raw response for 5 minutes (300,000ms) with 2-minute stale window
+    globalCache.set(cacheKey, json.data, 5 * 60 * 1000, 2 * 60 * 1000);
+    return json.data;
   }
 
   public async search(options: ProviderSearchOptions): Promise<AnimeWork[]> {
@@ -270,16 +391,20 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const data = await this.fetchGraphQL(query, {
-      search: options.query,
-      perPage: options.limit || 15
-    });
+    const data = await this.fetchGraphQL(
+      query,
+      {
+        search: options.query,
+        perPage: options.limit || 15
+      },
+      Boolean(options.bypassCache)
+    );
 
     const items = data?.Page?.media || [];
     return items.map(normalizeAniListMedia);
   }
 
-  public async getById(id: string): Promise<AnimeWork | null> {
+  public async getById(id: string, bypassCache: boolean = false): Promise<AnimeWork | null> {
     const cleanId = id.startsWith('al-') ? id.replace('al-', '') : id;
     const query = `
       query GetAnimeById($id: Int) {
@@ -289,16 +414,19 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const data = await this.fetchGraphQL(query, { id: parseInt(cleanId, 10) });
+    const data = await this.fetchGraphQL(query, { id: parseInt(cleanId, 10) }, bypassCache);
     if (!data?.Media) return null;
     return normalizeAniListMedia(data.Media);
   }
 
-  public async getEpisodes(animeId: string): Promise<EpisodeItem[]> {
+  public async getEpisodes(animeId: string, bypassCache: boolean = false): Promise<EpisodeItem[]> {
     const cleanId = animeId.startsWith('al-') ? animeId.replace('al-', '') : animeId;
     const query = `
-      query GetAiringSchedule($mediaId: Int) {
-        Page(page: 1, perPage: 100) {
+      query GetAiringSchedule($mediaId: Int, $page: Int) {
+        Page(page: $page, perPage: 50) {
+          pageInfo {
+            hasNextPage
+          }
           airingSchedules(mediaId: $mediaId) {
             id
             episode
@@ -308,18 +436,29 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const data = await this.fetchGraphQL(query, { mediaId: parseInt(cleanId, 10) });
-    const schedules = data?.Page?.airingSchedules || [];
-    const nowUnix = Math.floor(Date.now() / 1000);
+    const allSchedules: any[] = [];
+    const MAX_EPISODE_PAGES = 5; // Up to 250 episodes
 
-    return schedules.map((item: any) => ({
+    for (let page = 1; page <= MAX_EPISODE_PAGES; page++) {
+      const data = await this.fetchGraphQL(
+        query,
+        { mediaId: parseInt(cleanId, 10), page },
+        bypassCache
+      );
+      const batch = data?.Page?.airingSchedules || [];
+      allSchedules.push(...batch);
+      if (!data?.Page?.pageInfo?.hasNextPage || batch.length === 0) break;
+    }
+
+    const nowUnix = Math.floor(Date.now() / 1000);
+    return allSchedules.map((item: any) => ({
       id: `ep-${cleanId}-${item.episode}`,
       animeId,
       episodeNumber: item.episode,
       title: `Episode ${item.episode}`,
-      airDateUtc: new Date(item.airingAt * 1000).toISOString(),
-      airingAtUnix: item.airingAt,
-      isAired: item.airingAt < nowUnix,
+      airDateUtc: item.airingAt ? new Date(item.airingAt * 1000).toISOString() : null,
+      airingAtUnix: item.airingAt || null,
+      isAired: Boolean(item.airingAt && item.airingAt <= nowUnix),
       isSpecial: false,
       provenance: {
         source: 'anilist',
@@ -333,8 +472,8 @@ export class AniListProvider implements AnimeProvider {
 
   public async getAiringSchedule(options: ProviderScheduleOptions): Promise<AnimeWork[]> {
     const query = `
-      query GetScheduleRange($start: Int, $end: Int, $page: Int) {
-        Page(page: $page, perPage: 100) {
+      query GetScheduleRange($start: Int, $end: Int, $page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
           pageInfo {
             hasNextPage
           }
@@ -350,26 +489,37 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const mediaMap = new Map<number, any>();
+    const occurrenceMap = new Map<string, any>();
+    const MAX_SCHEDULE_PAGES = 15; // Up to 750 episodes/week (AniList caps perPage at 50)
 
-    // Fetch up to 2 pages (up to 200 episodes, ensuring all 7 days are fully populated)
-    for (let page = 1; page <= 2; page++) {
+    for (let page = 1; page <= MAX_SCHEDULE_PAGES; page++) {
       try {
-        const data = await this.fetchGraphQL(query, {
-          start: options.startUnix,
-          end: options.endUnix,
-          page
-        });
+        const data = await this.fetchGraphQL(
+          query,
+          {
+            start: options.startUnix,
+            end: options.endUnix,
+            page,
+            perPage: 50
+          },
+          Boolean(options.bypassCache)
+        );
 
         const schedules = data?.Page?.airingSchedules || [];
+        if (schedules.length === 0) break;
+
         for (const schedule of schedules) {
-          if (schedule.media && !mediaMap.has(schedule.media.id)) {
-            schedule.media.nextAiringEpisode = {
-              episode: schedule.episode,
-              airingAt: schedule.airingAt,
-              timeUntilAiring: schedule.airingAt - Math.floor(Date.now() / 1000)
-            };
-            mediaMap.set(schedule.media.id, schedule.media);
+          if (!schedule.media) continue;
+          const occKey = `${schedule.media.id}:${schedule.episode}`;
+          if (!occurrenceMap.has(occKey)) {
+            occurrenceMap.set(occKey, {
+              ...schedule.media,
+              nextAiringEpisode: {
+                episode: schedule.episode,
+                airingAt: schedule.airingAt,
+                timeUntilAiring: schedule.airingAt - Math.floor(Date.now() / 1000)
+              }
+            });
           }
         }
 
@@ -380,7 +530,150 @@ export class AniListProvider implements AnimeProvider {
       }
     }
 
-    return Array.from(mediaMap.values()).map(normalizeAniListMedia);
+    return Array.from(occurrenceMap.values()).map(normalizeAniListMedia);
+  }
+
+  /**
+   * Resolves the full anime franchise graph (seasons, prequels, sequels, movies, side stories)
+   * across up to 3 batched BFS hops so users on S1 can jump directly to S3 or related films.
+   */
+  public async getFranchiseRelations(
+    animeId: string,
+    bypassCache: boolean = false
+  ): Promise<AnimeRelation[]> {
+    const cleanId = parseInt(animeId.startsWith('al-') ? animeId.replace('al-', '') : animeId, 10);
+    if (!Number.isFinite(cleanId) || cleanId <= 0) return [];
+
+    const cacheKey = `al:franchise:${cleanId}`;
+    if (!bypassCache) {
+      const cached = globalCache.get<AnimeRelation[]>(cacheKey);
+      if (cached) return cached.data;
+    }
+
+    const batchQuery = `
+      query GetFranchiseBatch($ids: [Int]) {
+        Page(page: 1, perPage: 50) {
+          media(id_in: $ids, type: ANIME) {
+            id
+            relations {
+              edges {
+                relationType
+                node {
+                  id
+                  type
+                  title {
+                    romaji
+                    english
+                    native
+                  }
+                  synonyms
+                  format
+                  status
+                  seasonYear
+                  episodes
+                  coverImage {
+                    large
+                    medium
+                    color
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const EXPAND_RELATION_TYPES = new Set([
+      'PREQUEL',
+      'SEQUEL',
+      'PARENT',
+      'SIDE_STORY',
+      'SPIN_OFF',
+      'ALTERNATIVE',
+      'SUMMARY'
+    ]);
+    const MAX_ROUNDS = 3;
+    const MAX_NODES = 28;
+
+    const visitedIds = new Set<number>([cleanId]);
+    const directIds = new Set<number>();
+    const collected = new Map<string, AnimeRelation>();
+    let frontier: number[] = [cleanId];
+
+    for (let round = 0; round < MAX_ROUNDS && frontier.length > 0; round++) {
+      let data: any;
+      try {
+        data = await this.fetchGraphQL(batchQuery, { ids: frontier.slice(0, 25) }, bypassCache);
+      } catch (err) {
+        console.warn(`[AniListProvider] Franchise batch round ${round} failed:`, err);
+        break;
+      }
+
+      const nextFrontier: number[] = [];
+      const mediaList = data?.Page?.media || [];
+
+      for (const media of mediaList) {
+        const edges = (media?.relations?.edges || []).filter((edge: any) => {
+          if (!edge?.node) return false;
+          if (edge.node.type && edge.node.type !== 'ANIME') return false;
+          if (edge.node.format && ALLOWED_NON_ANIME_FORMATS.has(edge.node.format)) return false;
+          return true;
+        });
+
+        for (const edge of edges) {
+          const targetId = Number(edge.node.id);
+          if (!targetId || targetId === cleanId) continue;
+
+          if (round === 0) {
+            directIds.add(targetId);
+          }
+
+          const relKey = `al-${targetId}`;
+          if (!collected.has(relKey) && collected.size < MAX_NODES) {
+            const mapped = mapAniListRelationEdge(edge, round === 0);
+            if (round > 0 && mapped.format === 'MOVIE') {
+              mapped.relationType = 'SIDE_STORY';
+            } else if (round > 0 && (mapped.relationType === 'PREQUEL' || mapped.relationType === 'SEQUEL')) {
+              // Preserve season continuity label relative to franchise graph
+              mapped.relationType = mapped.format === 'MOVIE' ? 'SIDE_STORY' : mapped.relationType;
+            }
+            collected.set(relKey, mapped);
+          }
+
+          if (
+            !visitedIds.has(targetId) &&
+            visitedIds.size + nextFrontier.length < MAX_NODES &&
+            EXPAND_RELATION_TYPES.has(edge.relationType)
+          ) {
+            visitedIds.add(targetId);
+            nextFrontier.push(targetId);
+          }
+        }
+      }
+
+      frontier = nextFrontier;
+    }
+
+    const typeWeight = (rel: AnimeRelation): number => {
+      if (rel.isDirectRelation && (rel.relationType === 'SEQUEL' || rel.relationType === 'PREQUEL')) return 0;
+      if (rel.format === 'TV' && (rel.relationType === 'SEQUEL' || rel.relationType === 'PREQUEL' || rel.relationType === 'PARENT')) return 1;
+      if (rel.format === 'MOVIE') return 2;
+      if (rel.relationType === 'SIDE_STORY' || rel.relationType === 'SPIN_OFF') return 3;
+      return 4;
+    };
+
+    const sorted = Array.from(collected.values()).sort((a, b) => {
+      const wDiff = typeWeight(a) - typeWeight(b);
+      if (wDiff !== 0) return wDiff;
+      const yearA = a.seasonYear ?? 9999;
+      const yearB = b.seasonYear ?? 9999;
+      if (yearA !== yearB) return yearA - yearB;
+      return a.title.localeCompare(b.title);
+    });
+
+    globalCache.set(cacheKey, sorted, 30 * 60 * 1000, 10 * 60 * 1000);
+    return sorted;
   }
 
   public async getSeasonal(season: string, year: number): Promise<AnimeWork[]> {
@@ -467,7 +760,7 @@ export class AniListProvider implements AnimeProvider {
     if (options.season && options.season !== 'ALL') variables.season = options.season.toUpperCase();
     if (options.seasonYear) variables.seasonYear = options.seasonYear;
 
-    const data = await this.fetchGraphQL(query, variables);
+    const data = await this.fetchGraphQL(query, variables, Boolean(options.bypassCache));
     const items = data?.Page?.media || [];
     return items.map(normalizeAniListMedia);
   }

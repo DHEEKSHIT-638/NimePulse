@@ -6,7 +6,12 @@ import { AnimeWork } from '@/lib/types/anime';
 import { Badge } from '../ui/Badge';
 import { CertaintyPill } from '../ui/CertaintyPill';
 import { CountdownClock } from '../ui/CountdownClock';
-import { Plus, Check, Loader2, Tv, Film, Sparkles, Clock, Calendar } from 'lucide-react';
+import { AnimeImage } from '../ui/AnimeImage';
+import { TruncatedTitle } from '../ui/TruncatedTitle';
+import { RelationsTriggerButton } from './RelationsModal';
+import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
+import { Plus, Check, Loader2, Tv, Film, Calendar } from 'lucide-react';
 import clsx from 'clsx';
 
 interface AnimeCardProps {
@@ -14,30 +19,23 @@ interface AnimeCardProps {
   isTracked?: boolean;
   onTrackChange?: () => void;
   preferredTitleLanguage?: 'romaji' | 'english' | 'native';
+  fromSource?: OriginPage;
 }
 
 export function AnimeCard({
   anime,
   isTracked: initialTracked = false,
   onTrackChange,
-  preferredTitleLanguage = 'english'
+  preferredTitleLanguage = 'english',
+  fromSource
 }: AnimeCardProps) {
   const [isTracked, setIsTracked] = useState(initialTracked);
   const [isAdding, setIsAdding] = useState(false);
 
-  const displayTitle =
-    preferredTitleLanguage === 'english' && anime.titles.english
-      ? anime.titles.english
-      : preferredTitleLanguage === 'native' && anime.titles.native
-      ? anime.titles.native
-      : anime.canonicalTitle;
-
-  const subTitle =
-    anime.titles.romaji && anime.titles.romaji !== displayTitle
-      ? anime.titles.romaji
-      : anime.titles.native && anime.titles.native !== displayTitle
-      ? anime.titles.native
-      : null;
+  const displayTitle = resolveDisplayTitle(anime, preferredTitleLanguage);
+  const subTitle = resolveSubtitle(anime, displayTitle, preferredTitleLanguage);
+  const accentColor = anime.coverImage?.color || '#06B6D4';
+  const detailHref = fromSource ? `/anime/${anime.id}?from=${fromSource}` : `/anime/${anime.id}`;
 
   const handleTrackToggle = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -68,32 +66,42 @@ export function AnimeCard({
   };
 
   return (
-    <div className="holographic-card rounded-2xl overflow-hidden flex flex-col h-full group select-none">
+    <div
+      className="holographic-card rounded-2xl overflow-hidden flex flex-col h-full group select-none"
+      style={{
+        boxShadow: '0 10px 30px -12px rgba(0, 0, 0, 0.7)'
+      }}
+    >
+      {/* Signature Anime Color Top Accent Bar */}
+      <div
+        className="h-[2.5px] w-full shrink-0 opacity-85 group-hover:opacity-100 transition-opacity duration-200"
+        style={{
+          background: `linear-gradient(90deg, ${accentColor}, #06B6D4, #FB7185)`
+        }}
+      />
+
       {/* Poster Media Section */}
       <Link
-        href={`/anime/${anime.id}`}
+        href={detailHref}
+        onClick={() => fromSource && saveOriginSource(fromSource)}
         className="relative aspect-[3/4.2] w-full overflow-hidden block bg-[#0B0E17]"
       >
-        <img
-          src={anime.coverImage.large}
+        <AnimeImage
+          coverImage={anime.coverImage}
           alt={displayTitle}
-          className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
+          accentColor={accentColor}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
           loading="lazy"
         />
 
-        {/* Ambient Japanese Kanji Watermark */}
-        <span className="kanji-watermark -top-2 -right-2 text-6xl text-white select-none">
-          {anime.status === 'RELEASING' ? '放映' : '完結'}
-        </span>
-
-        {/* Multi-tier Gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080A10] via-[#080A10]/30 to-transparent opacity-90 group-hover:opacity-75 transition-opacity duration-300" />
+        {/* Subtle Gradient overlay for legibility */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080A12] via-[#080A12]/25 to-transparent opacity-90 group-hover:opacity-75 transition-opacity duration-300" />
 
         {/* Top Floating Badges */}
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-space font-semibold bg-black/60 backdrop-blur-md text-cyan-300 border border-cyan-500/30">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-space font-semibold bg-black/65 backdrop-blur-md text-cyan-300 border border-cyan-500/35">
             {anime.format === 'MOVIE' ? (
-              <Film className="w-3 h-3 text-cyan-400" />
+              <Film className="w-3 h-3 text-rose-400" />
             ) : (
               <Tv className="w-3 h-3 text-cyan-400" />
             )}
@@ -112,14 +120,14 @@ export function AnimeCard({
                   <Calendar className="w-3 h-3 text-cyan-400" />
                   EPISODE {anime.nextEpisode.episodeNumber}
                 </span>
-                <span className="text-[9px] text-slate-400 uppercase tracking-widest font-space">
+                <span className="text-[9px] text-amber-300/90 uppercase tracking-widest font-space">
                   LIVE CADENCE
                 </span>
               </div>
               <CountdownClock airingAtUnix={anime.nextEpisode.airingAtUnix} size="sm" className="w-full justify-center bg-black/75 backdrop-blur-md border-cyan-500/30 shadow-lg shadow-cyan-950/30" />
             </div>
           ) : (
-            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-[11px] text-slate-300 font-space">
+            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-black/65 backdrop-blur-md border border-white/10 text-[11px] text-slate-300 font-space">
               <span className="flex items-center gap-1.5">
                 <span
                   className={clsx(
@@ -127,8 +135,8 @@ export function AnimeCard({
                     anime.status === 'RELEASING'
                       ? 'bg-emerald-400 animate-pulse'
                       : anime.status === 'FINISHED'
-                      ? 'bg-slate-400'
-                      : 'bg-indigo-400'
+                      ? 'bg-indigo-400'
+                      : 'bg-amber-400'
                   )}
                 />
                 {anime.status === 'RELEASING'
@@ -137,7 +145,7 @@ export function AnimeCard({
                   ? 'Completed'
                   : 'Upcoming'}
               </span>
-              <span className="font-mono-numbers text-slate-400 text-[10px]">
+              <span className="font-mono-numbers text-slate-300 text-[10px]">
                 {anime.episodesAnnounced ? `${anime.episodesAnnounced} Eps` : 'TBA'}
               </span>
             </div>
@@ -146,14 +154,18 @@ export function AnimeCard({
       </Link>
 
       {/* Title & Metadata Details */}
-      <div className="p-3.5 flex flex-col justify-between flex-1 gap-2.5 bg-[#090C15]/90 border-t border-white/[0.06]">
+      <div className="p-3.5 flex flex-col justify-between flex-1 gap-2.5 bg-[#0A0D18]/95 border-t border-white/[0.06]">
         <div>
           <Link
-            href={`/anime/${anime.id}`}
-            title={displayTitle}
-            className="font-space font-bold text-sm text-slate-100 group-hover:text-cyan-300 transition-colors line-clamp-1 leading-snug"
+            href={detailHref}
+            onClick={() => fromSource && saveOriginSource(fromSource)}
+            className="block"
           >
-            {displayTitle}
+            <TruncatedTitle
+              as="h3"
+              text={displayTitle}
+              className="font-space font-bold text-sm text-slate-100 group-hover:text-cyan-300 transition-colors leading-snug"
+            />
           </Link>
           {subTitle && (
             <p className="text-[11px] text-slate-400 line-clamp-1 font-mono-numbers mt-0.5">
@@ -163,51 +175,70 @@ export function AnimeCard({
         </div>
 
         {/* Genres & Year */}
-        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-white/[0.04]">
-          <div className="flex items-center gap-1.5 line-clamp-1 max-w-[70%]">
-            {anime.genres.slice(0, 2).map((genre) => (
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-white/[0.05]">
+          <div className="flex items-center gap-1.5 line-clamp-1 max-w-[74%]">
+            {anime.genres.slice(0, 2).map((genre, idx) => (
               <span
                 key={genre}
-                className="px-1.5 py-0.5 rounded bg-white/[0.04] text-[10px] text-slate-300 font-space"
+                className={clsx(
+                  'px-1.5 py-0.5 rounded text-[10px] font-space border',
+                  idx === 0
+                    ? 'bg-indigo-950/60 text-indigo-200 border-indigo-500/25'
+                    : 'bg-rose-950/50 text-rose-200 border-rose-500/25'
+                )}
               >
                 {genre}
               </span>
             ))}
           </div>
 
-          <span className="font-mono-numbers text-[10px] text-slate-400">
+          <span className="font-mono-numbers text-[10px] text-amber-300/85">
             {anime.seasons?.[0]?.seasonYear || (anime.episodesAnnounced ? `${anime.episodesAnnounced} eps` : 'TV')}
           </span>
         </div>
 
-        {/* Action Button: Track in Library */}
-        <button
-          onClick={handleTrackToggle}
-          disabled={isTracked || isAdding}
-          className={clsx(
-            'w-full py-1.5 px-3 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer shadow-sm',
-            isTracked
-              ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-600/40 cursor-default'
-              : 'bg-white/[0.05] hover:bg-gradient-to-r hover:from-indigo-600 hover:to-cyan-600 text-slate-200 hover:text-white border border-white/10 hover:border-transparent hover:shadow-cyan-500/20'
-          )}
-        >
-          {isAdding ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Tracking...</span>
-            </>
-          ) : isTracked ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-              <span>In Watchlist</span>
-            </>
-          ) : (
-            <>
-              <Plus className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Track Schedule</span>
-            </>
-          )}
-        </button>
+        {/* Action Buttons: Track in Library + Seasons/Relations */}
+        <div className="flex items-center gap-1.5 pt-0.5">
+          <button
+            onClick={handleTrackToggle}
+            disabled={isTracked || isAdding}
+            className={clsx(
+              'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-sm whitespace-nowrap',
+              isTracked
+                ? 'bg-emerald-950/55 text-emerald-300 border border-emerald-500/45 cursor-default'
+                : 'bg-gradient-to-r from-indigo-600/25 via-cyan-600/20 to-indigo-600/25 hover:from-indigo-600 hover:via-cyan-600 hover:to-rose-500 text-slate-100 hover:text-white border border-cyan-500/30 hover:border-transparent'
+            )}
+          >
+            {isAdding ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span className="truncate">Saving...</span>
+              </>
+            ) : isTracked ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="truncate">Tracked</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">Track</span>
+              </>
+            )}
+          </button>
+
+          <RelationsTriggerButton
+            animeId={anime.id}
+            animeTitle={anime.canonicalTitle}
+            animeTitles={anime.titles}
+            animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+            accentColor={accentColor}
+            initialRelations={anime.relations}
+            label="Seasons"
+            compact
+            className="shrink-0 py-1.5"
+          />
+        </div>
       </div>
     </div>
   );

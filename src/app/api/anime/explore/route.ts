@@ -1,16 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { ExploreCategory } from '@/lib/providers/types';
+import { safeErrorMessage, sanitizeIntRange, sanitizeText } from '@/lib/security/validators';
+
+const VALID_CATEGORIES = new Set<ExploreCategory>([
+  'trending',
+  'airing_now',
+  'popular',
+  'top_rated',
+  'upcoming'
+]);
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const category = (searchParams.get('category') || 'trending') as ExploreCategory;
-  const genre = searchParams.get('genre') || undefined;
-  const format = searchParams.get('format') || undefined;
-  const season = searchParams.get('season') || undefined;
-  const seasonYear = searchParams.get('year') ? parseInt(searchParams.get('year')!, 10) : undefined;
-  const page = searchParams.get('page') ? parseInt(searchParams.get('page')!, 10) : 1;
-  const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 25;
+  const rawCategory = (searchParams.get('category') || 'trending') as ExploreCategory;
+  const category = VALID_CATEGORIES.has(rawCategory) ? rawCategory : 'trending';
+  const genre = sanitizeText(searchParams.get('genre'), 40) || undefined;
+  const format = sanitizeText(searchParams.get('format'), 20) || undefined;
+  const season = sanitizeText(searchParams.get('season'), 20) || undefined;
+  const seasonYear = searchParams.get('year')
+    ? sanitizeIntRange(searchParams.get('year'), 1950, 2035, 2026)
+    : undefined;
+  const page = sanitizeIntRange(searchParams.get('page'), 1, 100, 1);
+  const limit = sanitizeIntRange(searchParams.get('limit'), 1, 50, 25);
+  const forceRefresh = searchParams.get('refresh') === '1';
 
   try {
     const aggregator = getProviderAggregator();
@@ -21,7 +34,8 @@ export async function GET(request: NextRequest) {
       season: season === 'ALL' ? undefined : season,
       seasonYear,
       page,
-      limit
+      limit,
+      bypassCache: forceRefresh
     });
 
     return NextResponse.json(
@@ -33,14 +47,16 @@ export async function GET(request: NextRequest) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=900'
+          'Cache-Control': forceRefresh
+            ? 'no-store'
+            : 'public, s-maxage=300, stale-while-revalidate=900'
         }
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /api/anime/explore] Error:', error);
     return NextResponse.json(
-      { error: 'Failed to explore anime', message: error.message },
+      { error: 'Failed to explore anime', message: safeErrorMessage(error, 'Failed to explore anime') },
       { status: 500 }
     );
   }

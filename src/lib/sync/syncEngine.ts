@@ -30,13 +30,13 @@ export class SyncEngine {
     return this.locking;
   }
 
-  public async syncSingle(animeId: string): Promise<SyncSingleResult> {
+  public async syncSingle(animeId: string, bypassCache: boolean = true): Promise<SyncSingleResult> {
     const startTime = Date.now();
     const existing = this.db.anime.get(animeId);
     const changes: string[] = [];
 
     try {
-      const fresh = await this.aggregator.getById(animeId);
+      const fresh = await this.aggregator.getById(animeId, bypassCache);
       if (!fresh) {
         this.db.syncLogs.add({
           id: `sync-${Date.now()}-${animeId}`,

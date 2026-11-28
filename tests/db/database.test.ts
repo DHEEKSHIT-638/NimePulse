@@ -184,4 +184,17 @@ describe('AnimeDatabase Persistent Repository', () => {
     const unreadAfter = db.notifications.getUnread('local_user');
     expect(unreadAfter.length).toBe(0);
   });
+
+  it('creates, resolves, and rotates private vault recovery keys safely', () => {
+    const key1 = db.vaults.getOrCreateKey('usr_vault_alpha');
+    expect(db.vaults.isValidKeyFormat(key1)).toBe(true);
+    expect(db.vaults.getOrCreateKey('usr_vault_alpha')).toBe(key1);
+    expect(db.vaults.resolveUserId(key1)).toBe('usr_vault_alpha');
+
+    const rotatedKey = db.vaults.rotateKey('usr_vault_alpha');
+    expect(rotatedKey).not.toBe(key1);
+    expect(db.vaults.resolveUserId(key1)).toBeNull();
+    expect(db.vaults.resolveUserId(rotatedKey)).toBe('usr_vault_alpha');
+    expect(db.vaults.resolveUserId('__proto__')).toBeNull();
+  });
 });
