@@ -41,20 +41,11 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
   const abortControllerRef = useRef<AbortController | null>(null);
   const dialogRef = useAccessibleModal(isOpen, onClose, inputRef);
 
-  // Focus input on open, load recent search history, and fetch trending once
+  // Focus input on open and load recent search history
   useEffect(() => {
     if (isOpen) {
       setRecentSearches(loadRecentSearches());
       setTimeout(() => inputRef.current?.focus(), 50);
-
-      if (trending.length === 0) {
-        fetch('/api/anime/explore?category=trending&limit=6')
-          .then((res) => res.json())
-          .then((data) => {
-            if (data.results) setTrending(data.results);
-          })
-          .catch((err) => console.error('Failed to load trending search suggestions:', err));
-      }
     } else {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
@@ -66,6 +57,17 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
       setIsLoading(false);
     }
   }, [isOpen]);
+
+  // Fetch trending suggestions once when modal opens
+  useEffect(() => {
+    if (!isOpen || trending.length > 0) return;
+    fetch('/api/anime/explore?category=trending&limit=6')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.results) setTrending(data.results);
+      })
+      .catch((err) => console.error('Failed to load trending search suggestions:', err));
+  }, [isOpen, trending.length]);
 
   // Debounced search with request cancellation
   useEffect(() => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AnimeRelation, AnimeTitles } from '@/lib/types/anime';
@@ -96,6 +96,8 @@ export function RelationsModal({
   const [activeTab, setActiveTab] = useState<RelationTab>('ALL');
   const [mounted, setMounted] = useState(false);
   const dialogRef = useAccessibleModal(isOpen, onClose);
+  const initialRelationsRef = useRef<AnimeRelation[]>(initialRelations);
+  initialRelationsRef.current = initialRelations;
 
   useEffect(() => {
     setMounted(true);
@@ -105,7 +107,7 @@ export function RelationsModal({
     if (!isOpen) return;
 
     setActiveTab('ALL');
-    setRelations(initialRelations);
+    setRelations(initialRelationsRef.current);
     setIsLoading(true);
 
     const controller = new AbortController();

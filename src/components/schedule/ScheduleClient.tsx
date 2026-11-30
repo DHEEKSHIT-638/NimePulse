@@ -21,7 +21,7 @@ export function ScheduleClient({
   initialTotalEvents = 0,
   initialTimezone
 }: ScheduleClientProps) {
-  const { timezone, titleLanguage } = useSettings();
+  const { timezone } = useSettings();
   const [days, setDays] = useState<DayScheduleGroup[]>(initialDays);
   const [totalEvents, setTotalEvents] = useState(initialTotalEvents);
   const [trackedOnly, setTrackedOnly] = useState(false);
@@ -59,7 +59,7 @@ export function ScheduleClient({
         setIsLoading(false);
       }
     },
-    [trackedOnly, selectedTimezone, titleLanguage, timezone, days.length]
+    [trackedOnly, selectedTimezone, timezone, days.length]
   );
 
   useEffect(() => {
