@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Plus_Jakarta_Sans,
-  JetBrains_Mono,
-  Space_Grotesk,
-  Syne
-} from 'next/font/google';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/syne';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -15,34 +13,6 @@ import { AppUpdatePrompt } from '@/components/pwa/AppUpdatePrompt';
 import { SettingsProvider } from '@/components/providers/SettingsProvider';
 import { ScrollToTopButton } from '@/components/ui/ScrollToTopButton';
 import { getSiteUrl, safeJsonLd } from '@/lib/seo/siteUrl';
-
-const fontJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
-  display: 'swap'
-});
-
-const fontMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-mono',
-  display: 'swap'
-});
-
-const fontSpace = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-space',
-  display: 'swap'
-});
-
-const fontSyne = Syne({
-  subsets: ['latin'],
-  weight: ['700', '800'],
-  variable: '--font-syne',
-  display: 'swap'
-});
 
 const siteUrl = getSiteUrl();
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
@@ -131,10 +101,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`dark ${fontJakarta.variable} ${fontMono.variable} ${fontSpace.variable} ${fontSyne.variable}`}
-    >
+    <html lang="en" className="dark">
       <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
         <script
           type="application/ld+json"
