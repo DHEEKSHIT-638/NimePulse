@@ -10,6 +10,7 @@ import { TruncatedTitle } from '../ui/TruncatedTitle';
 import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { getClientTrackedIds } from '@/lib/storage/clientVault';
 import { Calendar, Check, Plus, Tv, Film, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -21,6 +22,13 @@ interface DailyViewProps {
 export function DailyView({ days, onTrackToggle }: DailyViewProps) {
   const { titleLanguage } = useSettings();
   const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
+  const [localTrackedIds, setLocalTrackedIds] = useState<Set<string>>(() => getClientTrackedIds());
+
+  React.useEffect(() => {
+    const sync = () => setLocalTrackedIds(getClientTrackedIds());
+    window.addEventListener('nimepulse:library-changed', sync);
+    return () => window.removeEventListener('nimepulse:library-changed', sync);
+  }, []);
 
   if (days.length === 0) {
     return (
@@ -229,27 +237,38 @@ export function DailyView({ days, onTrackToggle }: DailyViewProps) {
                           compact
                         />
 
-                        <button
-                          onClick={() => onTrackToggle?.(event.animeId)}
-                          className={clsx(
-                            'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-sm',
-                            event.isTracked
-                              ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/45 cursor-default'
-                              : 'bg-white/[0.05] hover:bg-gradient-to-r hover:from-indigo-600 hover:via-cyan-600 hover:to-rose-500 text-slate-200 hover:text-white border border-white/10 hover:border-transparent'
-                          )}
-                        >
-                          {event.isTracked ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Tracked</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="w-3.5 h-3.5 text-cyan-400" />
-                              <span>Track</span>
-                            </>
-                          )}
-                        </button>
+                        {(() => {
+                          const tracked = event.isTracked || localTrackedIds.has(event.animeId);
+                          return (
+                            <button
+                              type="button"
+                              disabled={tracked}
+                              onClick={() => {
+                                if (tracked) return;
+                                setLocalTrackedIds((prev) => new Set(prev).add(event.animeId));
+                                onTrackToggle?.(event.animeId);
+                              }}
+                              className={clsx(
+                                'px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 transition-colors duration-200 active:scale-[0.98] shadow-sm',
+                                tracked
+                                  ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/45 cursor-default'
+                                  : 'bg-white/[0.05] hover:bg-gradient-to-r hover:from-indigo-600 hover:via-cyan-600 hover:to-rose-500 text-slate-200 hover:text-white border border-white/10 hover:border-transparent cursor-pointer'
+                              )}
+                            >
+                              {tracked ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                  <span>Tracked</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="w-3.5 h-3.5 text-cyan-400" />
+                                  <span>Track</span>
+                                </>
+                              )}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

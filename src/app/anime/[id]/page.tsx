@@ -19,7 +19,11 @@ async function loadInitialAnime(id: string) {
   if (cached) return cached;
   try {
     const aggregator = getProviderAggregator();
-    return await aggregator.getById(id);
+    // Bound metadata/SSR lookup so route transitions never hang on slow upstream calls
+    return await Promise.race([
+      aggregator.getById(id),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200))
+    ]);
   } catch {
     return null;
   }

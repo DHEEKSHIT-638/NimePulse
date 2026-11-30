@@ -16,6 +16,7 @@ import {
   removeRecentSearch,
   saveRecentSearch
 } from '@/lib/domain/searchHistory';
+import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -45,6 +46,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
   useEffect(() => {
     if (isOpen) {
       setRecentSearches(loadRecentSearches());
+      setAddedIds(getClientTrackedIds());
       setTimeout(() => inputRef.current?.focus(), 50);
     } else {
       if (abortControllerRef.current) {
@@ -128,6 +130,10 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
         })
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.record) {
+          upsertClientTrack(data.record, anime);
+        }
         if (query.trim().length >= 2) {
           setRecentSearches(saveRecentSearch(query));
         }

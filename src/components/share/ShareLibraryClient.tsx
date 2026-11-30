@@ -9,6 +9,7 @@ import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { upsertClientTrack } from '@/lib/storage/clientVault';
 import {
   Check,
   Plus,
@@ -68,11 +69,17 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
 
   const handleTrackAnime = async (animeId: string) => {
     try {
-      await fetch('/api/library', {
+      const res = await fetch('/api/library', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ animeId, status: 'WATCHING' })
       });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.record) {
+          upsertClientTrack(json.record);
+        }
+      }
       setAddedIds((prev) => new Set(prev).add(animeId));
     } catch (err) {
       console.error('Failed to add anime:', err);

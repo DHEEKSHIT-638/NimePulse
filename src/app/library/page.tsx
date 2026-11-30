@@ -15,6 +15,11 @@ import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
 import {
+  mergeAndHealLibrary,
+  readClientLibrary,
+  upsertClientTrack
+} from '@/lib/storage/clientVault';
+import {
   Bookmark,
   Plus,
   Edit2,
@@ -44,12 +49,38 @@ export default function LibraryPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchLibrary = useCallback(async () => {
-    setIsLoading(true);
+    const localSnapshot = readClientLibrary();
+    if (localSnapshot.length > 0) {
+      setLibrary(localSnapshot);
+      setIsLoading(false);
+    }
+
     try {
       const res = await fetch('/api/library', { cache: 'no-store' });
       const data = await res.json();
-      setLibrary(data.library || []);
+      const serverRecords: UserTrackingRecord[] = data.library || [];
+      const { merged, missingOnServer } = mergeAndHealLibrary(serverRecords);
+      setLibrary(merged);
       if (data.userId) setUserId(data.userId);
+
+      // Re-seed serverless /tmp container cleanly if cold start cleared server records
+      if (missingOnServer.length > 0) {
+        Promise.allSettled(
+          missingOnServer.slice(0, 25).map((rec) =>
+            fetch('/api/library', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                animeId: rec.animeId,
+                status: rec.status,
+                episodesWatched: rec.episodesWatched,
+                score: rec.userScore,
+                notes: rec.notes
+              })
+            })
+          )
+        );
+      }
     } catch (err) {
       console.error('Failed to load library:', err);
     } finally {
@@ -63,8 +94,16 @@ export default function LibraryPage() {
 
   useEffect(() => {
     const onRefresh = () => fetchLibrary();
+    const onVaultChange = () => {
+      const updated = readClientLibrary();
+      setLibrary(updated);
+    };
     window.addEventListener('nimepulse:refresh', onRefresh);
-    return () => window.removeEventListener('nimepulse:refresh', onRefresh);
+    window.addEventListener('nimepulse:library-changed', onVaultChange);
+    return () => {
+      window.removeEventListener('nimepulse:refresh', onRefresh);
+      window.removeEventListener('nimepulse:library-changed', onVaultChange);
+    };
   }, [fetchLibrary]);
 
   // Quick increment +1 episode
@@ -73,17 +112,22 @@ export default function LibraryPage() {
     e.stopPropagation();
 
     const nextCount = record.episodesWatched + 1;
-    // Optimistic UI update
-    setLibrary((prev) =>
-      prev.map((r) => (r.animeId === record.animeId ? { ...r, episodesWatched: nextCount } : r))
-    );
+    const optimistic = { ...record, episodesWatched: nextCount, updatedAt: new Date().toISOString() };
+    upsertClientTrack(optimistic, record.anime);
+    setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? optimistic : r)));
 
     try {
-      await fetch(`/api/library/${record.animeId}`, {
+      const res = await fetch(`/api/library/${record.animeId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ episodesWatched: nextCount })
       });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.record) {
+          upsertClientTrack(data.record, record.anime);
+        }
+      }
       fetchLibrary();
     } catch (err) {
       console.error('Failed to increment episode:', err);

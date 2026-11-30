@@ -6,6 +6,7 @@ import { X, Trash2, Plus, Minus } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { removeClientTrack, upsertClientTrack } from '@/lib/storage/clientVault';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import clsx from 'clsx';
 
@@ -64,6 +65,10 @@ export function EditTrackModal({
         })
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.record) {
+          upsertClientTrack(data.record, anime);
+        }
         onUpdated();
         onClose();
       }
@@ -86,6 +91,7 @@ export function EditTrackModal({
         method: 'DELETE'
       });
       if (res.ok) {
+        removeClientTrack(record.animeId);
         setConfirmingDelete(false);
         onDeleted();
         onClose();

@@ -10,6 +10,7 @@ import { TruncatedTitle } from '../ui/TruncatedTitle';
 import { RelationsTriggerButton } from './RelationsModal';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
 import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
+import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
 import { Plus, Check, Loader2, Tv, Film, Calendar } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -30,6 +31,20 @@ export function AnimeCard({
 }: AnimeCardProps) {
   const [isTracked, setIsTracked] = useState(initialTracked);
   const [isAdding, setIsAdding] = useState(false);
+
+  React.useEffect(() => {
+    setIsTracked(initialTracked || getClientTrackedIds().has(anime.id));
+  }, [initialTracked, anime.id]);
+
+  React.useEffect(() => {
+    const syncTracked = () => {
+      if (getClientTrackedIds().has(anime.id)) {
+        setIsTracked(true);
+      }
+    };
+    window.addEventListener('nimepulse:library-changed', syncTracked);
+    return () => window.removeEventListener('nimepulse:library-changed', syncTracked);
+  }, [anime.id]);
 
   const displayTitle = resolveDisplayTitle(anime, preferredTitleLanguage);
   const subTitle = resolveSubtitle(anime, displayTitle, preferredTitleLanguage);
@@ -54,6 +69,10 @@ export function AnimeCard({
         })
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.record) {
+          upsertClientTrack(data.record, anime);
+        }
         setIsTracked(true);
         onTrackChange?.();
       }

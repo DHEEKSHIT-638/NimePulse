@@ -71,6 +71,7 @@ export function MobileTabBar({ onSearchOpen }: MobileTabBarProps) {
             <Link
               key={tab.href}
               href={tab.href}
+              prefetch={true}
               className={clsx(
                 'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative',
                 isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'

@@ -17,6 +17,8 @@ import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver
 import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
 import { isSafeHttpUrl } from '@/lib/security/validators';
+import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { readClientLibrary, upsertClientTrack } from '@/lib/storage/clientVault';
 import {
   Calendar,
   Tv,
@@ -25,7 +27,10 @@ import {
   ChevronRight,
   Radio,
   Bookmark,
-  ArrowLeft
+  ArrowLeft,
+  Check,
+  Plus,
+  Loader2
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import clsx from 'clsx';
@@ -84,6 +89,7 @@ export function AnimeDetailClient({
   const [episodes, setEpisodes] = useState<EpisodeItem[]>(initialEpisodes);
   const [tracking, setTracking] = useState<UserTrackingRecord | null>(initialTracking);
   const [isLoading, setIsLoading] = useState(!initialAnime);
+  const [isQuickTracking, setIsQuickTracking] = useState(false);
 
   // Quick edit state
   const [watchStatus, setWatchStatus] = useState<UserTrackingStatus>(
@@ -96,12 +102,44 @@ export function AnimeDetailClient({
     initialTracking?.userScore ?? null
   );
 
+  // Immediately hydrate local client vault tracking state so tracked shows never flicker missing
+  useEffect(() => {
+    const syncLocalTracking = () => {
+      const vaultMatch = readClientLibrary().find((r) => r.animeId === animeId);
+      if (vaultMatch) {
+        setTracking((prev) => prev || vaultMatch);
+        setWatchStatus(vaultMatch.status);
+        setEpisodesWatched(vaultMatch.episodesWatched);
+        setUserScore(vaultMatch.userScore);
+      }
+    };
+    syncLocalTracking();
+    window.addEventListener('nimepulse:library-changed', syncLocalTracking);
+    return () => window.removeEventListener('nimepulse:library-changed', syncLocalTracking);
+  }, [animeId]);
+
   const fetchAnimeData = useCallback(
     async (forceRefresh = false) => {
       if (!animeId) return;
-      if (!initialAnime || forceRefresh) {
+      const cacheKey = `anime:${animeId}`;
+      const cached = !forceRefresh
+        ? getClientCached<{ anime: AnimeWork; relations: AnimeRelation[]; episodes: EpisodeItem[] }>(
+            cacheKey,
+            5 * 60 * 1000
+          )
+        : null;
+
+      if (cached) {
+        setAnime(cached.anime);
+        setFranchiseRelations(
+          cached.relations.length > 0 ? cached.relations : cached.anime?.relations || []
+        );
+        setEpisodes(cached.episodes || []);
+        setIsLoading(false);
+      } else if (!initialAnime || forceRefresh) {
         setIsLoading(true);
       }
+
       try {
         const res = await fetch(`/api/anime/${animeId}${forceRefresh ? '?refresh=1' : ''}`, {
           cache: forceRefresh ? 'no-store' : 'default'
@@ -109,14 +147,30 @@ export function AnimeDetailClient({
         if (!res.ok) throw new Error('Not found');
         const data = await res.json();
         setAnime(data.anime);
-        setFranchiseRelations(data.anime?.relations || []);
-        setEpisodes(data.episodes || []);
-        setTracking(data.tracking || null);
+        const baseRelations = data.anime?.relations || [];
+        setFranchiseRelations(baseRelations);
+        const loadedEpisodes = data.episodes || [];
+        setEpisodes(loadedEpisodes);
 
-        if (data.tracking) {
-          setWatchStatus(data.tracking.status);
-          setEpisodesWatched(data.tracking.episodesWatched);
-          setUserScore(data.tracking.userScore);
+        const vaultMatch = readClientLibrary().find((r) => r.animeId === animeId);
+        const effectiveTracking: UserTrackingRecord | null = data.tracking || vaultMatch || null;
+        setTracking(effectiveTracking);
+
+        if (effectiveTracking) {
+          setWatchStatus(effectiveTracking.status);
+          setEpisodesWatched(effectiveTracking.episodesWatched);
+          setUserScore(effectiveTracking.userScore);
+          if (data.tracking && data.anime) {
+            upsertClientTrack({ ...data.tracking, anime: data.anime }, data.anime);
+          }
+        }
+
+        if (data.anime) {
+          setClientCached(cacheKey, {
+            anime: data.anime,
+            relations: baseRelations,
+            episodes: loadedEpisodes
+          });
         }
 
         // Expand multi-hop franchise relations (e.g. S1 -> S2 -> S3 + Movies)
@@ -125,6 +179,13 @@ export function AnimeDetailClient({
           .then((relData) => {
             if (Array.isArray(relData?.relations) && relData.relations.length > 0) {
               setFranchiseRelations(relData.relations);
+              if (data.anime) {
+                setClientCached(cacheKey, {
+                  anime: data.anime,
+                  relations: relData.relations,
+                  episodes: loadedEpisodes
+                });
+              }
             }
           })
           .catch(() => {});
@@ -167,9 +228,46 @@ export function AnimeDetailClient({
       if (res.ok) {
         const data = await res.json();
         setTracking(data.record);
+        if (data.record) {
+          upsertClientTrack(data.record, anime);
+        }
       }
     } catch (err) {
       console.error('Failed to save tracking:', err);
+    }
+  };
+
+  const handleQuickTrack = async () => {
+    if (!anime || isQuickTracking) return;
+    if (tracking) {
+      document.getElementById('tracking-console')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    setIsQuickTracking(true);
+    try {
+      const res = await fetch('/api/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          animeId: anime.id,
+          status: 'WATCHING',
+          episodesWatched: 0
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.record) {
+          setTracking(data.record);
+          setWatchStatus(data.record.status || 'WATCHING');
+          setEpisodesWatched(data.record.episodesWatched || 0);
+          upsertClientTrack(data.record, anime);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to quick-track anime:', err);
+    } finally {
+      setIsQuickTracking(false);
     }
   };
 
@@ -192,6 +290,9 @@ export function AnimeDetailClient({
       if (res.ok) {
         const data = await res.json();
         setTracking(data.record);
+        if (data.record) {
+          upsertClientTrack(data.record, anime);
+        }
       }
     } catch (err) {
       console.error('Failed to update progress:', err);
@@ -250,15 +351,45 @@ export function AnimeDetailClient({
           <ContextBackLink />
         </Suspense>
 
-        <RelationsTriggerButton
-          animeId={anime.id}
-          animeTitle={anime.canonicalTitle}
-          animeTitles={anime.titles}
-          animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
-          accentColor={accentColor}
-          initialRelations={franchiseRelations}
-          label="Switch Season / Relations"
-        />
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={isQuickTracking}
+            onClick={handleQuickTrack}
+            data-testid="anime-detail-track-btn"
+            className={clsx(
+              'inline-flex items-center gap-1.5 text-xs font-space font-semibold px-3.5 py-2 rounded-xl border transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-75',
+              tracking
+                ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/70'
+                : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 border-cyan-400/50 text-white shadow-lg shadow-cyan-500/20'
+            )}
+          >
+            {isQuickTracking ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : tracking ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Plus className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {tracking
+                ? `Tracking (${tracking.status.replace('_', ' ')})`
+                : isQuickTracking
+                ? 'Adding...'
+                : 'Track Anime'}
+            </span>
+          </button>
+
+          <RelationsTriggerButton
+            animeId={anime.id}
+            animeTitle={anime.canonicalTitle}
+            animeTitles={anime.titles}
+            animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
+            accentColor={accentColor}
+            initialRelations={franchiseRelations}
+            label="Switch Season / Relations"
+          />
+        </div>
       </div>
 
       {/* Hero Banner with Poster & Titles */}
@@ -400,7 +531,7 @@ export function AnimeDetailClient({
         {/* Left Column: Tracking Card & Provenance & Grouped Franchise & Streaming */}
         <div className="space-y-6">
           {/* Personal Watch Tracking Widget */}
-          <div className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
+          <div id="tracking-console" className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
                 <Bookmark className="w-4 h-4 text-rose-400" />

@@ -7,6 +7,8 @@ import { SkeletonGrid } from '@/components/ui/Skeleton';
 import { ExploreCategory } from '@/lib/providers/types';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { getClientTrackedIds } from '@/lib/storage/clientVault';
 import {
   clearExploreRestoreFlag,
   peekExploreViewState,
@@ -136,9 +138,18 @@ export function ExploreClient({
 
   const fetchExploreData = useCallback(
     async (forceRefresh = false) => {
-      if (animeList.length === 0 || forceRefresh) {
+      const cacheKey = `explore:${activeCategory}:${selectedGenre}:${selectedFormat}`;
+      const cachedResults = !forceRefresh
+        ? getClientCached<AnimeWork[]>(cacheKey, 5 * 60 * 1000)
+        : null;
+
+      if (cachedResults && cachedResults.length > 0) {
+        setAnimeList(cachedResults);
+        setIsLoading(false);
+      } else if (animeList.length === 0 || forceRefresh) {
         setIsLoading(true);
       }
+
       try {
         const params = new URLSearchParams({
           category: activeCategory,
@@ -156,11 +167,16 @@ export function ExploreClient({
         ]);
 
         const [libData, data] = await Promise.all([libRes.json(), res.json()]);
-        const ids = new Set<string>(
-          (libData.library || []).map((t: { animeId: string }) => t.animeId)
-        );
+        const ids = new Set<string>(getClientTrackedIds());
+        for (const t of libData.library || []) {
+          if (t?.animeId) ids.add(t.animeId);
+        }
         setTrackedIds(ids);
-        setAnimeList(data.results || []);
+        const results = data.results || [];
+        setAnimeList(results);
+        if (results.length > 0) {
+          setClientCached(cacheKey, results);
+        }
       } catch (err) {
         console.error('Failed to load explorer data:', err);
       } finally {
@@ -169,6 +185,18 @@ export function ExploreClient({
     },
     [activeCategory, selectedGenre, selectedFormat, animeList.length]
   );
+
+  useEffect(() => {
+    const syncTracked = () => {
+      setTrackedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of getClientTrackedIds()) next.add(id);
+        return next;
+      });
+    };
+    window.addEventListener('nimepulse:library-changed', syncTracked);
+    return () => window.removeEventListener('nimepulse:library-changed', syncTracked);
+  }, []);
 
   useEffect(() => {
     if (!hasRestoredInit) return;

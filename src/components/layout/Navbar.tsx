@@ -165,6 +165,7 @@ export function Navbar() {
                   <Link
                     key={link.href}
                     href={link.href}
+                    prefetch={true}
                     onClick={() => {
                       if (link.href === '/explore') clearExploreRestoreFlag();
                     }}
@@ -318,7 +319,6 @@ export function Navbar() {
         onClose={() => setIsSearchOpen(false)}
         onAddedToLibrary={() => {
           fetchUnread();
-          window.dispatchEvent(new CustomEvent('nimepulse:refresh'));
         }}
       />
 

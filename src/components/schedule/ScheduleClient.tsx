@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { DayScheduleGroup } from '@/lib/types/schedule';
 import { ScheduleFilterBar } from '@/components/schedule/ScheduleFilterBar';
 import { DailyView } from '@/components/schedule/DailyView';
@@ -8,30 +8,38 @@ import { WeeklyView } from '@/components/schedule/WeeklyView';
 import { SpotlightCarousel } from '@/components/schedule/SpotlightCarousel';
 import { SkeletonHero, SkeletonSchedule } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
+import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
 import { Radio } from 'lucide-react';
 
-interface ScheduleClientProps {
-  initialDays?: DayScheduleGroup[];
-  initialTotalEvents?: number;
-  initialTimezone?: string;
+interface CachedSchedule {
+  days: DayScheduleGroup[];
+  totalEvents: number;
+  timezone: string;
 }
 
-export function ScheduleClient({
-  initialDays = [],
-  initialTotalEvents = 0,
-  initialTimezone
-}: ScheduleClientProps) {
+function applyClientTrackedState(days: DayScheduleGroup[]): DayScheduleGroup[] {
+  const trackedIds = getClientTrackedIds();
+  if (trackedIds.size === 0) return days;
+  return days.map((day) => ({
+    ...day,
+    events: day.events.map((ev) =>
+      trackedIds.has(ev.animeId) ? { ...ev, isTracked: true } : ev
+    )
+  }));
+}
+
+export function ScheduleClient() {
   const { timezone } = useSettings();
-  const [days, setDays] = useState<DayScheduleGroup[]>(initialDays);
-  const [totalEvents, setTotalEvents] = useState(initialTotalEvents);
   const [trackedOnly, setTrackedOnly] = useState(false);
-  const [selectedTimezone, setSelectedTimezone] = useState<string>(
-    initialTimezone || timezone || 'UTC'
-  );
+  const [selectedTimezone, setSelectedTimezone] = useState<string>(timezone || 'UTC');
   const [filterMode, setFilterMode] = useState<'ALL' | 'TODAY' | 'DELAYED'>('ALL');
   const [viewMode, setViewMode] = useState<'timeline' | 'weekly'>('timeline');
-  const [isLoading, setIsLoading] = useState(initialDays.length === 0);
-  const skippedInitialFetchRef = useRef(initialDays.length > 0);
+
+  const cacheKey = `schedule:${selectedTimezone}:${trackedOnly}`;
+  const [days, setDays] = useState<DayScheduleGroup[]>([]);
+  const [totalEvents, setTotalEvents] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (timezone) {
@@ -41,15 +49,24 @@ export function ScheduleClient({
 
   const fetchSchedule = useCallback(
     async (forceRefresh = false) => {
-      if (days.length === 0 || forceRefresh) {
+      const cached = !forceRefresh ? getClientCached<CachedSchedule>(cacheKey) : null;
+      if (cached) {
+        setDays(applyClientTrackedState(cached.days));
+        setTotalEvents(cached.totalEvents);
+        setIsLoading(false);
+      } else {
         setIsLoading(true);
       }
+
       try {
         const url = `/api/schedule?timezone=${encodeURIComponent(selectedTimezone)}&trackedOnly=${trackedOnly}${forceRefresh ? '&refresh=1' : ''}`;
         const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
-        setDays(data.days || []);
-        setTotalEvents(data.totalEvents || 0);
+        const serverDays = applyClientTrackedState(data.days || []);
+        const total = data.totalEvents || 0;
+        setDays(serverDays);
+        setTotalEvents(total);
+        setClientCached(cacheKey, { days: serverDays, totalEvents: total, timezone: data.timezone || selectedTimezone });
         if (data.timezone && !timezone) {
           setSelectedTimezone(data.timezone);
         }
@@ -59,56 +76,82 @@ export function ScheduleClient({
         setIsLoading(false);
       }
     },
-    [trackedOnly, selectedTimezone, timezone, days.length]
+    [cacheKey, trackedOnly, selectedTimezone, timezone]
   );
 
   useEffect(() => {
-    // Avoid redundant fetch right after SSR preload when filters haven't changed
-    if (skippedInitialFetchRef.current && !trackedOnly && selectedTimezone === initialTimezone) {
-      skippedInitialFetchRef.current = false;
-      return;
-    }
     fetchSchedule(false);
-  }, [fetchSchedule, trackedOnly, selectedTimezone, initialTimezone]);
+  }, [fetchSchedule]);
 
   useEffect(() => {
     const onRefresh = () => fetchSchedule(true);
+    const onVaultChange = () => {
+      setDays((prev) => applyClientTrackedState(prev));
+    };
     window.addEventListener('nimepulse:refresh', onRefresh);
-    return () => window.removeEventListener('nimepulse:refresh', onRefresh);
+    window.addEventListener('nimepulse:library-changed', onVaultChange);
+    return () => {
+      window.removeEventListener('nimepulse:refresh', onRefresh);
+      window.removeEventListener('nimepulse:library-changed', onVaultChange);
+    };
   }, [fetchSchedule]);
 
-  const handleTrackToggle = async (animeId: string) => {
-    try {
-      await fetch('/api/library', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ animeId, status: 'WATCHING' })
+  const handleTrackToggle = useCallback(
+    async (animeId: string) => {
+      // Optimistically flip immediately so single click updates cleanly without waiting for server
+      setDays((prev) => {
+        const next = prev.map((day) => ({
+          ...day,
+          events: day.events.map((ev) =>
+            ev.animeId === animeId ? { ...ev, isTracked: true } : ev
+          )
+        }));
+        setClientCached(cacheKey, { days: next, totalEvents, timezone: selectedTimezone });
+        return next;
       });
-      fetchSchedule(false);
-    } catch (err) {
-      console.error('Failed to toggle tracking:', err);
-    }
-  };
 
-  const displayedDays = days
-    .map((day) => {
-      let filteredEvents = day.events;
-      if (filterMode === 'DELAYED') {
-        filteredEvents = day.events.filter((e) => e.certainty === 'DELAYED' || e.isOverdue);
+      try {
+        const res = await fetch('/api/library', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ animeId, status: 'WATCHING' })
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.record) {
+            upsertClientTrack(data.record);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to toggle tracking:', err);
       }
-      return { ...day, events: filteredEvents };
-    })
-    .filter((day) => {
-      if (filterMode === 'TODAY') return day.isToday;
-      if (filterMode === 'DELAYED') return day.events.length > 0;
-      return true;
-    });
+    },
+    [cacheKey, totalEvents, selectedTimezone]
+  );
 
-  const allEvents = days.flatMap((d) => d.events);
+  const displayedDays = useMemo(
+    () =>
+      days
+        .map((day) => {
+          let filteredEvents = day.events;
+          if (filterMode === 'DELAYED') {
+            filteredEvents = day.events.filter((e) => e.certainty === 'DELAYED' || e.isOverdue);
+          }
+          return { ...day, events: filteredEvents };
+        })
+        .filter((day) => {
+          if (filterMode === 'TODAY') return day.isToday;
+          if (filterMode === 'DELAYED') return day.events.length > 0;
+          return true;
+        }),
+    [days, filterMode]
+  );
+
+  const allEvents = useMemo(() => days.flatMap((d) => d.events), [days]);
 
   return (
     <div className="space-y-8">
-      {isLoading ? (
+      {isLoading && days.length === 0 ? (
         <SkeletonHero />
       ) : (
         <SpotlightCarousel events={allEvents} onTrackToggle={handleTrackToggle} />
@@ -146,7 +189,7 @@ export function ScheduleClient({
         onViewModeChange={setViewMode}
       />
 
-      {isLoading ? (
+      {isLoading && days.length === 0 ? (
         <SkeletonSchedule />
       ) : viewMode === 'timeline' ? (
         <DailyView days={displayedDays} onTrackToggle={handleTrackToggle} />

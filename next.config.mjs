@@ -24,6 +24,7 @@ const nextConfig = {
       "img-src 'self' data: blob: https://s4.anilist.co https://cdn.myanimelist.net https://media.kitsu.app https://media.kitsu.io https://images.unsplash.com",
       "font-src 'self' data:",
       "connect-src 'self' https://graphql.anilist.co https://kitsu.io https://api.jikan.moe https://s4.anilist.co https://cdn.myanimelist.net https://media.kitsu.app https://media.kitsu.io https://images.unsplash.com",
+      "manifest-src 'self' https://vercel.com",
       "frame-ancestors 'none'",
       "object-src 'none'",
       "base-uri 'self'"

@@ -10,20 +10,29 @@ import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import { sanitizeCssUrl } from '@/lib/security/validators';
-import { ChevronLeft, ChevronRight, Plus, Check, ArrowRight, Radio, Tv, Clock } from 'lucide-react';
+import { getClientTrackedIds } from '@/lib/storage/clientVault';
+import { ChevronLeft, ChevronRight, Plus, Check, ArrowRight, Radio, Tv, Clock, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import clsx from 'clsx';
 
 interface SpotlightCarouselProps {
   events: ScheduleEvent[];
-  onTrackToggle: (animeId: string) => void;
+  onTrackToggle: (animeId: string) => Promise<void> | void;
 }
 
 export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselProps) {
   const { titleLanguage } = useSettings();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [optimisticTracked, setOptimisticTracked] = useState<Set<string>>(() => getClientTrackedIds());
+  const [addingId, setAddingId] = useState<string | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    const sync = () => setOptimisticTracked(getClientTrackedIds());
+    window.addEventListener('nimepulse:library-changed', sync);
+    return () => window.removeEventListener('nimepulse:library-changed', sync);
+  }, []);
 
   // Filter and deduplicate unique upcoming shows
   const uniqueShows = React.useMemo(() => {
@@ -200,27 +209,49 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
-            <button
-              onClick={() => onTrackToggle(current.animeId)}
-              className={clsx(
-                'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-lg',
-                current.isTracked
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-900/60'
-                  : 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 hover:from-indigo-500 hover:via-cyan-500 hover:to-rose-400 text-white shadow-cyan-950/50'
-              )}
-            >
-              {current.isTracked ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Tracking</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add to Tracker</span>
-                </>
-              )}
-            </button>
+            {(() => {
+              const tracked = current.isTracked || optimisticTracked.has(current.animeId);
+              const isBusy = addingId === current.animeId;
+              return (
+                <button
+                  type="button"
+                  disabled={tracked || isBusy}
+                  onClick={async () => {
+                    if (tracked || isBusy) return;
+                    setAddingId(current.animeId);
+                    setOptimisticTracked((prev) => new Set(prev).add(current.animeId));
+                    try {
+                      await onTrackToggle(current.animeId);
+                    } finally {
+                      setAddingId(null);
+                    }
+                  }}
+                  className={clsx(
+                    'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] shadow-lg',
+                    tracked
+                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 cursor-default'
+                      : 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 hover:from-indigo-500 hover:via-cyan-500 hover:to-rose-400 text-white shadow-cyan-950/50 cursor-pointer'
+                  )}
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Tracking...</span>
+                    </>
+                  ) : tracked ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Tracking</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add to Tracker</span>
+                    </>
+                  )}
+                </button>
+              );
+            })()}
 
             <RelationsTriggerButton
               animeId={current.animeId}
