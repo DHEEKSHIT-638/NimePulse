@@ -263,15 +263,17 @@ export default function SettingsPage() {
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              { label: 'English', value: 'english', example: 'The Apothecary Diaries' },
-              { label: 'Romaji (Hepburn)', value: 'romaji', example: 'Kusuriya no Hitorigoto' },
-              { label: 'Native Japanese', value: 'native', example: '薬屋のひとりごと' }
-            ].map((opt) => (
+            {(
+              [
+                { label: 'English', value: 'english', example: 'The Apothecary Diaries' },
+                { label: 'Romaji (Hepburn)', value: 'romaji', example: 'Kusuriya no Hitorigoto' },
+                { label: 'Native Japanese', value: 'native', example: '薬屋のひとりごと' }
+              ] as const
+            ).map((opt) => (
               <button
                 key={opt.value}
                 type="button"
-                onClick={() => handleUpdate({ titleLanguage: opt.value as any })}
+                onClick={() => handleUpdate({ titleLanguage: opt.value })}
                 className={clsx(
                   'p-4 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2.5',
                   settings.titleLanguage === opt.value

@@ -30,12 +30,23 @@ export function getOrCreateUserId(request: NextRequest): { userId: string; isNew
 /**
  * Attaches the session cookie to a response if the user ID is newly created.
  */
-export function attachSessionCookie(response: NextResponse, userId: string): NextResponse {
+export function attachSessionCookie(
+  response: NextResponse,
+  userId: string,
+  request?: NextRequest
+): NextResponse {
+  const forwardedProto = request?.headers.get('x-forwarded-proto');
+  const isHttpsRequest =
+    forwardedProto === 'https' ||
+    request?.nextUrl?.protocol === 'https:' ||
+    process.env.VERCEL === '1' ||
+    process.env.COOKIE_SECURE === 'true';
+
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: userId,
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: Boolean(isHttpsRequest),
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 60 * 24 * 365 * 2 // 2 years persistence

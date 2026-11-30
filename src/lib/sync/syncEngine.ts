@@ -108,7 +108,7 @@ export class SyncEngine {
       });
 
       return { success: true, animeId, changesDetected: changes };
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.db.syncLogs.add({
         id: `sync-${Date.now()}-${animeId}`,
         animeId,
@@ -123,7 +123,7 @@ export class SyncEngine {
         success: false,
         animeId,
         changesDetected: [],
-        error: err.message || 'Sync failed'
+        error: err instanceof Error ? err.message : 'Sync failed'
       };
     }
   }

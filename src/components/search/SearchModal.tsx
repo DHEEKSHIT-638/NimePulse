@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimeWork } from '@/lib/types/anime';
-import { Search, X, Plus, Check, Loader2, Tv, Film, Flame, Star, ArrowRight } from 'lucide-react';
+import { Search, X, Plus, Check, Loader2, Tv, Film, Flame, History, Trash2 } from 'lucide-react';
 import { CertaintyPill } from '../ui/CertaintyPill';
 import { AnimeImage } from '../ui/AnimeImage';
 import { TruncatedTitle } from '../ui/TruncatedTitle';
@@ -10,6 +10,13 @@ import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { ChibiSearchLoader } from './ChibiSearchLoader';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import {
+  clearRecentSearches,
+  loadRecentSearches,
+  removeRecentSearch,
+  saveRecentSearch
+} from '@/lib/domain/searchHistory';
+import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import Link from 'next/link';
 import clsx from 'clsx';
 
@@ -29,12 +36,15 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
   const [isLoading, setIsLoading] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const dialogRef = useAccessibleModal(isOpen, onClose, inputRef);
 
-  // Focus input on open and fetch trending once
+  // Focus input on open, load recent search history, and fetch trending once
   useEffect(() => {
     if (isOpen) {
+      setRecentSearches(loadRecentSearches());
       setTimeout(() => inputRef.current?.focus(), 50);
 
       if (trending.length === 0) {
@@ -57,18 +67,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     }
   }, [isOpen]);
 
-  // Handle ESC key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Robust debounced search with request cancellation
+  // Debounced search with request cancellation
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -98,8 +97,8 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
         setResults(data.results || []);
         setDidYouMean(data.didYouMean || null);
         setAutoCorrected(Boolean(data.autoCorrected));
-      } catch (err: any) {
-        if (err.name !== 'AbortError') {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== 'AbortError') {
           console.error('Search failed:', err);
         }
       } finally {
@@ -127,6 +126,9 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
         })
       });
       if (res.ok) {
+        if (query.trim().length >= 2) {
+          setRecentSearches(saveRecentSearch(query));
+        }
         setAddedIds((prev) => new Set(prev).add(anime.id));
         onAddedToLibrary?.();
       }
@@ -134,6 +136,13 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
       console.error('Failed to add anime:', err);
     } finally {
       setAddingId(null);
+    }
+  };
+
+  const recordActiveSearch = (override?: string) => {
+    const term = (override ?? query).trim();
+    if (term.length >= 2) {
+      setRecentSearches(saveRecentSearch(term));
     }
   };
 
@@ -145,7 +154,12 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-[#090C16]/95 border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] relative z-10"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search anime titles"
+        className="w-full max-w-2xl bg-[#090C16]/95 border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] relative z-10 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}
@@ -156,6 +170,11 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && query.trim().length >= 2) {
+                recordActiveSearch();
+              }
+            }}
             placeholder="Search anime by title, English, Romaji, or synonyms..."
             className="flex-1 bg-transparent text-white placeholder-slate-500 text-sm focus:outline-none font-space"
           />
@@ -181,13 +200,60 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
               <div className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-cyan-400 shrink-0" />
                 <span>
-                  Showing results for <strong className="text-white font-bold">{didYouMean}</strong> (auto-corrected from "<em>{query}</em>")
+                  Showing results for <strong className="text-white font-bold">{didYouMean}</strong> (auto-corrected from &quot;<em>{query}</em>&quot;)
                 </span>
               </div>
             </div>
           )}
 
-          {/* Initial State: Trending Recommendations Header */}
+          {/* Initial State: Recent Search History + Trending Recommendations */}
+          {!query && recentSearches.length > 0 && (
+            <div data-testid="recent-searches-section" className="pb-2 mb-1 border-b border-white/[0.06] space-y-2">
+              <div className="flex items-center justify-between px-1 text-xs font-space">
+                <div className="flex items-center gap-1.5 text-slate-300 font-semibold uppercase tracking-wider">
+                  <History className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Recent Searches</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRecentSearches(clearRecentSearches())}
+                  className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Clear</span>
+                </button>
+              </div>
+              <div className="flex items-center flex-wrap gap-1.5 px-1">
+                {recentSearches.map((term) => (
+                  <div
+                    key={term}
+                    className="inline-flex items-center gap-1 rounded-xl bg-white/[0.04] hover:bg-indigo-500/15 border border-white/[0.09] hover:border-indigo-400/40 pl-2.5 pr-1.5 py-1 transition-colors group/chip"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery(term);
+                        setRecentSearches(saveRecentSearch(term));
+                        inputRef.current?.focus();
+                      }}
+                      className="text-xs font-space text-slate-200 hover:text-white cursor-pointer max-w-[180px] truncate"
+                    >
+                      {term}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${term} from recent searches`}
+                      onClick={() => setRecentSearches(removeRecentSearch(term))}
+                      className="p-0.5 rounded-md text-slate-500 hover:text-rose-300 hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {!query && (
             <div className="flex items-center justify-between px-1 pt-1 pb-1 text-xs font-space">
               <div className="flex items-center gap-1.5 text-cyan-400 font-semibold uppercase tracking-wider">
@@ -205,7 +271,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
           {query && !isLoading && results.length === 0 && (
             <div className="text-center py-12 text-slate-400 animate-fade-in">
               <Search className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-              <p className="text-sm font-space font-bold text-white">No anime found for "{query}"</p>
+              <p className="text-sm font-space font-bold text-white">No anime found for &quot;{query}&quot;</p>
               <p className="text-xs text-slate-400 mt-1 font-space">
                 Check the spelling or browse the Explore catalog for top releases.
               </p>
@@ -227,7 +293,10 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                 >
                   <Link
                     href={`/anime/${anime.id}`}
-                    onClick={onClose}
+                    onClick={() => {
+                      recordActiveSearch(query.trim().length >= 2 ? query : displayTitle);
+                      onClose();
+                    }}
                     className="flex items-center gap-3.5 min-w-0 flex-1"
                   >
                     <AnimeImage

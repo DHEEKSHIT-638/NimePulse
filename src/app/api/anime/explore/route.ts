@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { ExploreCategory } from '@/lib/providers/types';
 import { safeErrorMessage, sanitizeIntRange, sanitizeText } from '@/lib/security/validators';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 
 const VALID_CATEGORIES = new Set<ExploreCategory>([
   'trending',
@@ -12,6 +13,14 @@ const VALID_CATEGORIES = new Set<ExploreCategory>([
 ]);
 
 export async function GET(request: NextRequest) {
+  const rateCheck = checkRateLimit(`anime:explore:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 90
+  });
+  if (!rateCheck.allowed) {
+    return rateLimitResponse(rateCheck.retryAfterSec);
+  }
+
   const { searchParams } = new URL(request.url);
   const rawCategory = (searchParams.get('category') || 'trending') as ExploreCategory;
   const category = VALID_CATEGORIES.has(rawCategory) ? rawCategory : 'trending';

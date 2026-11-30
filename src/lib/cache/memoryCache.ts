@@ -10,7 +10,7 @@ interface CacheEntry<T> {
 }
 
 class MemoryCache {
-  private store: Map<string, CacheEntry<any>> = new Map();
+  private store: Map<string, CacheEntry<unknown>> = new Map();
   private maxEntries: number;
 
   constructor(maxEntries = 500) {

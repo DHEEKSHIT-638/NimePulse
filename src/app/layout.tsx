@@ -11,8 +11,10 @@ import { Footer } from '@/components/layout/Footer';
 import { CelestialCanvas } from '@/components/ui/CelestialCanvas';
 import { SplashScreen } from '@/components/ui/SplashScreen';
 import { PwaRegister } from '@/components/pwa/PwaRegister';
+import { AppUpdatePrompt } from '@/components/pwa/AppUpdatePrompt';
 import { SettingsProvider } from '@/components/providers/SettingsProvider';
 import { ScrollToTopButton } from '@/components/ui/ScrollToTopButton';
+import { getSiteUrl, safeJsonLd } from '@/lib/seo/siteUrl';
 
 const fontJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -42,11 +44,53 @@ const fontSyne = Syne({
   display: 'swap'
 });
 
+const siteUrl = getSiteUrl();
+
 export const metadata: Metadata = {
-  title: 'NimePulse - Anime Release Intelligence & Live Schedule',
+  metadataBase: new URL(siteUrl),
+  applicationName: 'NimePulse',
+  category: 'entertainment',
+  keywords: [
+    'anime release schedule',
+    'anime episode countdown',
+    'weekly anime airing calendar',
+    'when does next episode air',
+    'live anime tracker',
+    'anime broadcast time converter',
+    'seasonal anime release tracker',
+    'anime watchlist manager',
+    'anime prequel sequel guide',
+    'NimePulse'
+  ],
+  title: {
+    default: 'NimePulse — Live Anime Release Schedule, Episode Countdowns & Tracker',
+    template: '%s | NimePulse'
+  },
   description:
-    'Next-generation personal anime release intelligence platform with live broadcast countdowns, honest certainty telemetry, and automated synchronization.',
+    'Track live anime episode countdowns, weekly broadcast schedules in your local timezone, confirmed episode totals, franchise seasons, and your personal anime watchlist.',
+  alternates: {
+    canonical: siteUrl
+  },
   manifest: '/manifest.json',
+  robots: {
+    index: true,
+    follow: true
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'NimePulse',
+    title: 'NimePulse — Anime Release Intelligence & Live Schedule',
+    description:
+      'Live anime broadcast radar, honest certainty states, multi-provider schedule sync, and personal watchlist tracking.',
+    images: [{ url: '/logo-icon.png', width: 512, height: 512, alt: 'NimePulse' }]
+  },
+  twitter: {
+    card: 'summary',
+    title: 'NimePulse — Anime Release Intelligence & Live Schedule',
+    description:
+      'Live anime broadcast radar, honest certainty states, and persistent watchlist tracking.',
+    images: ['/logo-icon.png']
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -84,9 +128,34 @@ export default function RootLayout({
       className={`dark ${fontJakarta.variable} ${fontMono.variable} ${fontSpace.variable} ${fontSyne.variable}`}
     >
       <body className="bg-background text-foreground antialiased min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: safeJsonLd({
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              name: 'NimePulse',
+              alternateName: ['NimePulse Anime Tracker', 'NimePulse Schedule'],
+              url: siteUrl,
+              description:
+                'Live anime release schedule, accurate episode countdowns, and personal anime watchlist tracker.',
+              potentialAction: {
+                '@type': 'SearchAction',
+                target: {
+                  '@type': 'EntryPoint',
+                  urlTemplate: `${siteUrl}/explore?q={search_term_string}`
+                },
+                'query-input': 'required name=search_term_string'
+              }
+            })
+          }}
+        />
         <SettingsProvider>
           {/* PWA & Service Worker Mobile Native Handler */}
           <PwaRegister />
+
+          {/* Cross-Platform Release & APK Update Prompt */}
+          <AppUpdatePrompt />
 
           {/* Splash loading screen for initial session entry */}
           <SplashScreen />

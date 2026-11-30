@@ -31,7 +31,7 @@ export function DailyView({ days, onTrackToggle }: DailyViewProps) {
           </div>
           <h3 className="text-lg font-space font-bold text-slate-100">No Scheduled Broadcasts Found</h3>
           <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-            Try switching off "My Watchlist Only" to view all live seasonal broadcasts, or check back during scheduled sync intervals.
+            Try switching off &quot;My Watchlist Only&quot; to view all live seasonal broadcasts, or check back during scheduled sync intervals.
           </p>
         </div>
       </div>

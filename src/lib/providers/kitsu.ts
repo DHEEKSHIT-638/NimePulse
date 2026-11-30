@@ -1,11 +1,26 @@
-import { AnimeWork, AiringStatus, AnimeFormat, ScheduleCertainty } from '../types/anime';
-import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions } from './types';
+import { AnimeWork, AiringStatus, AnimeFormat, EpisodeItem, ScheduleCertainty } from '../types/anime';
+import { AnimeProvider, ProviderSearchOptions } from './types';
 import { globalCache } from '../cache/memoryCache';
 import { fetchWithTimeout, isProviderInCooldown, markProviderFailure } from './fetchWithTimeout';
 
 const KITSU_URL = process.env.KITSU_API_URL || 'https://kitsu.io/api/edge';
 
-export function normalizeKitsuMedia(item: any): AnimeWork {
+interface KitsuRawItem {
+  id: string;
+  attributes: {
+    episodeCount?: number | null;
+    status?: string;
+    canonicalTitle?: string;
+    titles?: { en?: string; en_jp?: string; ja_jp?: string };
+    abbreviatedTitles?: string[];
+    subtype?: string;
+    synopsis?: string;
+    posterImage?: { large?: string; medium?: string };
+    coverImage?: { large?: string };
+  };
+}
+
+export function normalizeKitsuMedia(item: KitsuRawItem): AnimeWork {
   const attr = item.attributes;
   const isUnannounced = !attr.episodeCount || attr.episodeCount === 0;
 
@@ -38,7 +53,7 @@ export function normalizeKitsuMedia(item: any): AnimeWork {
     bannerImage: attr.coverImage?.large || null,
     genres: [],
     studios: [],
-    episodesAnnounced: isUnannounced ? null : attr.episodeCount,
+    episodesAnnounced: isUnannounced ? null : (attr.episodeCount ?? null),
     episodeCountCertainty: (isUnannounced ? 'UNANNOUNCED' : 'REPORTED') as ScheduleCertainty,
     episodesAiredCount: status === 'FINISHED' ? attr.episodeCount || 0 : 0,
     latestAiredEpisode: status === 'FINISHED' ? attr.episodeCount || null : null,
@@ -67,7 +82,7 @@ export function normalizeKitsuMedia(item: any): AnimeWork {
 }
 
 export class KitsuProvider implements AnimeProvider {
-  public name: 'kitsu' = 'kitsu';
+  public readonly name = 'kitsu' as const;
 
   public async search(options: ProviderSearchOptions): Promise<AnimeWork[]> {
     const cacheKey = `kt:search:${options.query.toLowerCase().trim()}:${options.limit || 10}`;
@@ -131,7 +146,7 @@ export class KitsuProvider implements AnimeProvider {
     }
   }
 
-  public async getEpisodes(): Promise<any[]> {
+  public async getEpisodes(): Promise<EpisodeItem[]> {
     return [];
   }
 

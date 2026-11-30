@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import crypto from 'crypto';
 import { AnimeWork, EpisodeItem } from '../types/anime';
 import { UserSettings, UserTrackingRecord, UserTrackingStatus } from '../types/library';
@@ -39,7 +40,24 @@ export class AnimeDatabase {
   private writeSeq = 0;
 
   constructor(filePath?: string) {
-    this.filePath = filePath || path.resolve(process.cwd(), process.env.DATABASE_PATH || 'data/chrono_anime.json');
+    if (filePath) {
+      this.filePath = filePath;
+    } else if (process.env.VERCEL === '1') {
+      // Vercel serverless filesystem (/var/task) is read-only; /tmp is writable per runtime instance
+      this.filePath = path.join(os.tmpdir(), 'nimepulse_data.json');
+    } else {
+      const configured = path.resolve(process.cwd(), process.env.DATABASE_PATH || 'data/chrono_anime.json');
+      try {
+        const dir = path.dirname(configured);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
+        fs.accessSync(dir, fs.constants.W_OK);
+        this.filePath = configured;
+      } catch {
+        this.filePath = path.join(os.tmpdir(), 'nimepulse_data.json');
+      }
+    }
     this.data = this.load();
   }
 

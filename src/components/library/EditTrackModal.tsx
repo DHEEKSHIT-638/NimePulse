@@ -6,6 +6,7 @@ import { X, Trash2, Plus, Minus } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import clsx from 'clsx';
 
 interface EditTrackModalProps {
@@ -31,6 +32,7 @@ export function EditTrackModal({
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const dialogRef = useAccessibleModal(isOpen, onClose);
 
   useEffect(() => {
     if (record) {
@@ -41,15 +43,6 @@ export function EditTrackModal({
       setConfirmingDelete(false);
     }
   }, [record]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen || !record) return null;
 
@@ -118,13 +111,18 @@ export function EditTrackModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-track-modal-title"
+        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/40">
           <div>
-            <h3 className="text-base font-syne font-bold text-white line-clamp-1">
+            <h3 id="edit-track-modal-title" className="text-base font-syne font-bold text-white line-clamp-1">
               Edit {displayTitle}
             </h3>
             <span className="text-xs text-slate-400 font-space">Configure personal watch tracking</span>

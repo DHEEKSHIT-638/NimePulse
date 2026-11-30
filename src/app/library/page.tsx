@@ -263,7 +263,7 @@ export default function LibraryPage() {
             <span>Sort By:</span>
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) => setSortBy(e.target.value as 'nextAiring' | 'title' | 'progress' | 'score')}
               className="bg-black/40 border border-white/10 px-3 py-1 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer font-space"
             >
               <option value="nextAiring" className="bg-[#0B0E17]">Next Broadcast Date</option>

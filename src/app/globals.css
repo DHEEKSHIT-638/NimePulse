@@ -243,8 +243,24 @@ body {
   animation: prismProgress 1.45s var(--ease-out) forwards;
 }
 
+/* Progressive cross-document & shared-element view transitions */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-out);
+}
+
 /* Reduced motion accessibility: drop movement, preserve soft opacity feedback */
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
   .chibi-bob,
   .chibi-lens-sweep,
   .splash-orbit-slow,

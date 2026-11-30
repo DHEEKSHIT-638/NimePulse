@@ -33,7 +33,9 @@ export function ProvenanceCard({ anime }: ProvenanceCardProps) {
           <span className="text-[10px] text-slate-400 font-space uppercase tracking-wider">Last Verified</span>
           <div className="font-mono-numbers font-semibold text-cyan-300 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{new Date(p.lastVerifiedAt).toLocaleDateString()}</span>
+            <span suppressHydrationWarning>
+              {new Date(p.lastVerifiedAt).toLocaleDateString('en-US', { timeZone: 'UTC' })}
+            </span>
           </div>
         </div>
 

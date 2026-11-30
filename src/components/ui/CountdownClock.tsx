@@ -23,15 +23,40 @@ export function CountdownClock({
   );
 
   useEffect(() => {
-    // Initial compute
     setCountdown(calculateCountdown(airingAtUnix));
 
-    // Tick every second
-    const interval = setInterval(() => {
-      setCountdown(calculateCountdown(airingAtUnix));
-    }, 1000);
+    let interval: ReturnType<typeof setInterval> | null = null;
 
-    return () => clearInterval(interval);
+    const startTick = () => {
+      if (interval || document.hidden) return;
+      interval = setInterval(() => {
+        setCountdown(calculateCountdown(airingAtUnix));
+      }, 1000);
+    };
+
+    const stopTick = () => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopTick();
+      } else {
+        setCountdown(calculateCountdown(airingAtUnix));
+        startTick();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    startTick();
+
+    return () => {
+      stopTick();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [airingAtUnix]);
 
   if (countdown.isOverdue) {

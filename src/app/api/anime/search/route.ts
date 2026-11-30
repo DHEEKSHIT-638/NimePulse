@@ -4,11 +4,20 @@ import { getDatabase } from '@/lib/db';
 import { rankSearchResults, scoreTitleMatch } from '@/lib/domain/searchMatcher';
 import { findTypoCorrection } from '@/lib/domain/fuzzySearch';
 import { safeErrorMessage, sanitizeIntRange, sanitizeText } from '@/lib/security/validators';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 
 export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`anime:search:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { searchParams } = new URL(request.url);
   const query = sanitizeText(searchParams.get('q') || '', 120);
-  const limit = sanitizeIntRange(searchParams.get('limit'), 1, 30, 15);
+  const resultLimit = sanitizeIntRange(searchParams.get('limit'), 1, 30, 15);
 
   if (!query) {
     return NextResponse.json({ results: [], count: 0 });
@@ -27,7 +36,7 @@ export async function GET(request: NextRequest) {
       correction.correctedTitle.toLowerCase() !== query.toLowerCase()
     );
 
-    let results = await aggregator.search({ query, limit });
+    let results = await aggregator.search({ query, limit: resultLimit });
     let didYouMean: string | null = null;
     let autoCorrected = false;
 
@@ -39,7 +48,7 @@ export async function GET(request: NextRequest) {
       const targetQuery = correction.correctedTitle;
       const fuzzyResults = await aggregator.search({
         query: targetQuery,
-        limit
+        limit: resultLimit
       });
 
       if (fuzzyResults.length > 0) {

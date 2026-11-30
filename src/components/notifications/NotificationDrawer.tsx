@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { AppNotification } from '@/lib/types/schedule';
 import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar, Radio, BellRing, ShieldCheck } from 'lucide-react';
+import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import clsx from 'clsx';
 
 interface NotificationDrawerProps {
@@ -15,6 +16,7 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
+  const drawerRef = useAccessibleModal(isOpen, onClose);
 
   const fetchNotifications = async () => {
     setIsLoading(true);
@@ -40,15 +42,6 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
       fetchNotifications();
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
 
   const requestDesktopPermission = async () => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -95,14 +88,21 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
       className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-md animate-fade-in"
     >
       <div
-        className="w-full max-w-md bg-[#090C16] border-l border-white/10 h-full flex flex-col shadow-2xl relative z-10"
+        ref={drawerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notifications-drawer-title"
+        className="w-full max-w-md bg-[#090C16] border-l border-white/10 h-full flex flex-col shadow-2xl relative z-10 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/30">
           <div className="flex items-center gap-2.5">
             <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
-            <h2 className="font-syne font-bold text-white text-base">Release Intelligence Alerts</h2>
+            <h2 id="notifications-drawer-title" className="font-syne font-bold text-white text-base">
+              Release Intelligence Alerts
+            </h2>
           </div>
           <div className="flex items-center gap-2">
             {notifications.some((n) => !n.isRead) && (

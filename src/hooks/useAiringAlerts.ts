@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { ScheduleEvent } from '@/lib/types/schedule';
+import { DayScheduleGroup, ScheduleEvent, AppNotification } from '@/lib/types/schedule';
 
 export function useAiringAlerts(onNewNotification?: () => void) {
   const checkedRef = useRef(false);
@@ -16,21 +16,21 @@ export function useAiringAlerts(onNewNotification?: () => void) {
         const res = await fetch('/api/schedule?trackedOnly=true');
         if (!res.ok) return;
         const data = await res.json();
-        const days = data.days || [];
+        const days: DayScheduleGroup[] = data.days || [];
 
         // Find today's events
-        const todayGroup = days.find((d: any) => d.isToday);
+        const todayGroup = days.find((d) => d.isToday);
         if (!todayGroup || !todayGroup.events || todayGroup.events.length === 0) return;
 
         // Fetch existing notifications to avoid duplicates
         const notifRes = await fetch('/api/notifications');
         const notifData = await notifRes.json();
-        const existingNotifications = notifData.notifications || [];
+        const existingNotifications: AppNotification[] = notifData.notifications || [];
 
         for (const event of todayGroup.events as ScheduleEvent[]) {
           // Check if already notified about this episode
           const alreadyNotified = existingNotifications.some(
-            (n: any) =>
+            (n) =>
               n.animeId === event.animeId &&
               n.type === 'EPISODE_AIRING' &&
               n.episodeNumber === event.episodeNumber

@@ -5,6 +5,7 @@ import {
   AiringStatus,
   AnimeFormat,
   AnimeRelation,
+  AnimeRelationType,
   ExternalStreamingLink
 } from '../types/anime';
 import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions, ProviderExploreOptions } from './types';
@@ -18,35 +19,101 @@ const FALLBACK_POSTER_URL = 'https://s4.anilist.co/file/anilistcdn/media/anime/c
 
 const ALLOWED_NON_ANIME_FORMATS = new Set(['MANGA', 'NOVEL', 'ONE_SHOT']);
 
-function mapAniListRelationEdge(edge: any, isDirectRelation: boolean = true): AnimeRelation {
-  const relSynonyms: string[] = Array.isArray(edge.node.synonyms) ? edge.node.synonyms : [];
+interface AniListTitle {
+  romaji?: string | null;
+  english?: string | null;
+  native?: string | null;
+}
+
+interface AniListScheduleNode {
+  id?: number;
+  episode: number;
+  airingAt?: number | null;
+}
+
+interface AniListRelationEdge {
+  relationType?: string;
+  node?: {
+    id: number;
+    type?: string;
+    title?: AniListTitle | null;
+    synonyms?: string[] | null;
+    format?: string | null;
+    status?: string | null;
+    seasonYear?: number | null;
+    episodes?: number | null;
+    coverImage?: { large?: string | null; medium?: string | null; color?: string | null } | null;
+  } | null;
+}
+
+interface AniListRawMedia {
+  id: number;
+  idMal?: number | null;
+  type?: string;
+  format?: string | null;
+  status?: string | null;
+  episodes?: number | null;
+  description?: string | null;
+  seasonYear?: number | null;
+  popularity?: number | null;
+  averageScore?: number | null;
+  genres?: string[];
+  title?: AniListTitle | null;
+  synonyms?: string[] | null;
+  coverImage?: { extraLarge?: string | null; large?: string | null; medium?: string | null; color?: string | null } | null;
+  bannerImage?: string | null;
+  nextAiringEpisode?: { episode: number; airingAt: number; timeUntilAiring?: number } | null;
+  airingSchedule?: { nodes?: AniListScheduleNode[] | null } | null;
+  streamingEpisodes?: Array<{ title?: string | null }> | null;
+  studios?: { nodes?: Array<{ name: string }> | null } | null;
+  relations?: { edges?: AniListRelationEdge[] | null } | null;
+  externalLinks?: Array<{ site?: string | null; url?: string | null }> | null;
+}
+
+interface AniListGraphQLData {
+  Media?: AniListRawMedia;
+  Page?: {
+    pageInfo?: { hasNextPage?: boolean };
+    media?: AniListRawMedia[];
+    airingSchedules?: Array<{
+      id: number;
+      episode: number;
+      airingAt: number;
+      media?: AniListRawMedia;
+    }>;
+  };
+}
+
+function mapAniListRelationEdge(edge: AniListRelationEdge, isDirectRelation: boolean = true): AnimeRelation {
+  const node = edge.node!;
+  const relSynonyms: string[] = Array.isArray(node.synonyms) ? node.synonyms : [];
   const relEnglish =
-    edge.node.title?.english?.trim() ||
-    extractEnglishFromSynonyms(relSynonyms, edge.node.title?.romaji) ||
+    node.title?.english?.trim() ||
+    extractEnglishFromSynonyms(relSynonyms, node.title?.romaji ?? undefined) ||
     null;
 
   return {
-    id: `al-${edge.node.id}`,
-    relationType: edge.relationType || 'OTHER',
-    title: relEnglish || edge.node.title?.romaji || 'Related Title',
+    id: `al-${node.id}`,
+    relationType: (edge.relationType || 'OTHER') as AnimeRelationType,
+    title: relEnglish || node.title?.romaji || 'Related Title',
     titles: {
-      romaji: edge.node.title?.romaji || undefined,
+      romaji: node.title?.romaji || undefined,
       english: relEnglish,
-      native: edge.node.title?.native || null,
+      native: node.title?.native || null,
       synonyms: relSynonyms
     },
-    format: (edge.node.format || 'TV') as AnimeFormat,
-    status: (edge.node.status || 'FINISHED') as AiringStatus,
-    seasonYear: edge.node.seasonYear || null,
-    episodes: edge.node.episodes || null,
-    coverImage: edge.node.coverImage?.large || edge.node.coverImage?.medium || null,
-    accentColor: edge.node.coverImage?.color || null,
+    format: (node.format || 'TV') as AnimeFormat,
+    status: (node.status || 'FINISHED') as AiringStatus,
+    seasonYear: node.seasonYear || null,
+    episodes: node.episodes || null,
+    coverImage: node.coverImage?.large || node.coverImage?.medium || null,
+    accentColor: node.coverImage?.color || null,
     isDirectRelation
   };
 }
 
-function deriveScheduledSeasonTotal(media: any): number | null {
-  const nodes: Array<{ episode?: number; airingAt?: number }> = media.airingSchedule?.nodes || [];
+function deriveScheduledSeasonTotal(media: AniListRawMedia): number | null {
+  const nodes: AniListScheduleNode[] = media.airingSchedule?.nodes || [];
   if (nodes.length < 4 || nodes.length >= 50) return null;
 
   const epNumbers = nodes
@@ -66,7 +133,7 @@ function deriveScheduledSeasonTotal(media: any): number | null {
   return maxEp;
 }
 
-export function normalizeAniListMedia(media: any): AnimeWork {
+export function normalizeAniListMedia(media: AniListRawMedia): AnimeWork {
   const scheduledTotal =
     media.episodes === null || media.episodes === undefined || media.episodes === 0
       ? deriveScheduledSeasonTotal(media)
@@ -86,7 +153,7 @@ export function normalizeAniListMedia(media: any): AnimeWork {
   const synonyms: string[] = Array.isArray(media.synonyms) ? media.synonyms : [];
   const resolvedEnglish =
     media.title?.english?.trim() ||
-    extractEnglishFromSynonyms(synonyms, media.title?.romaji) ||
+    extractEnglishFromSynonyms(synonyms, media.title?.romaji ?? undefined) ||
     null;
   const canonicalTitle = resolvedEnglish || media.title?.romaji || 'Unknown Anime';
 
@@ -109,18 +176,18 @@ export function normalizeAniListMedia(media: any): AnimeWork {
 
   // Relations mapping (filter to ANIME only so users never hit broken manga links)
   const relations: AnimeRelation[] = (media.relations?.edges || [])
-    .filter((edge: any) => {
+    .filter((edge) => {
       if (!edge?.node) return false;
       if (edge.node.type && edge.node.type !== 'ANIME') return false;
       if (edge.node.format && ALLOWED_NON_ANIME_FORMATS.has(edge.node.format)) return false;
       return true;
     })
-    .map((edge: any) => mapAniListRelationEdge(edge, true));
+    .map((edge) => mapAniListRelationEdge(edge, true));
 
   // Streaming links mapping
   const externalLinks: ExternalStreamingLink[] = (media.externalLinks || [])
-    .filter((l: any) => l.site && l.url)
-    .map((l: any) => ({
+    .filter((l): l is { site: string; url: string } => Boolean(l.site && l.url))
+    .map((l) => ({
       site: l.site,
       url: l.url
     }));
@@ -144,7 +211,7 @@ export function normalizeAniListMedia(media: any): AnimeWork {
   const nowUnix = Math.floor(Date.now() / 1000);
 
   // Episodes array from airingSchedule if present
-  const rawEpisodes: EpisodeItem[] = (media.airingSchedule?.nodes || []).map((node: any) => ({
+  const rawEpisodes: EpisodeItem[] = (media.airingSchedule?.nodes || []).map((node) => ({
     id: `ep-${media.id}-${node.episode}`,
     animeId: `al-${media.id}`,
     episodeNumber: node.episode,
@@ -215,7 +282,7 @@ export function normalizeAniListMedia(media: any): AnimeWork {
     nowUnix
   );
 
-  const studios = (media.studios?.nodes || []).map((s: any) => s.name);
+  const studios = (media.studios?.nodes || []).map((s) => s.name);
 
   return {
     id: `al-${media.id}`,
@@ -234,9 +301,9 @@ export function normalizeAniListMedia(media: any): AnimeWork {
     status: statusVal,
     synopsis: media.description ? media.description.replace(/<[^>]*>?/gm, '').trim() : null,
     coverImage: {
-      extraLarge: media.coverImage?.extraLarge,
+      extraLarge: media.coverImage?.extraLarge || undefined,
       large: media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || FALLBACK_POSTER_URL,
-      medium: media.coverImage?.medium || media.coverImage?.large,
+      medium: media.coverImage?.medium || media.coverImage?.large || undefined,
       color: media.coverImage?.color || '#6366f1'
     },
     bannerImage: media.bannerImage || null,
@@ -336,16 +403,16 @@ const MEDIA_FIELDS_FRAGMENT = `
 `;
 
 export class AniListProvider implements AnimeProvider {
-  public name: 'anilist' = 'anilist';
+  public readonly name = 'anilist' as const;
 
   private async fetchGraphQL(
     query: string,
-    variables: Record<string, any> = {},
+    variables: Record<string, unknown> = {},
     bypassCache: boolean = false
-  ): Promise<any> {
+  ): Promise<AniListGraphQLData> {
     const cacheKey = `al:raw:${query.trim()}:${JSON.stringify(variables)}`;
     if (!bypassCache) {
-      const cached = globalCache.get(cacheKey);
+      const cached = globalCache.get<AniListGraphQLData>(cacheKey);
       if (cached) {
         return cached.data;
       }
@@ -436,7 +503,7 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const allSchedules: any[] = [];
+    const allSchedules: Array<{ id: number; episode: number; airingAt: number }> = [];
     const MAX_EPISODE_PAGES = 5; // Up to 250 episodes
 
     for (let page = 1; page <= MAX_EPISODE_PAGES; page++) {
@@ -451,7 +518,7 @@ export class AniListProvider implements AnimeProvider {
     }
 
     const nowUnix = Math.floor(Date.now() / 1000);
-    return allSchedules.map((item: any) => ({
+    return allSchedules.map((item) => ({
       id: `ep-${cleanId}-${item.episode}`,
       animeId,
       episodeNumber: item.episode,
@@ -489,7 +556,7 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const occurrenceMap = new Map<string, any>();
+    const occurrenceMap = new Map<string, AniListRawMedia>();
     const MAX_SCHEDULE_PAGES = 15; // Up to 750 episodes/week (AniList caps perPage at 50)
 
     for (let page = 1; page <= MAX_SCHEDULE_PAGES; page++) {
@@ -602,7 +669,7 @@ export class AniListProvider implements AnimeProvider {
     let frontier: number[] = [cleanId];
 
     for (let round = 0; round < MAX_ROUNDS && frontier.length > 0; round++) {
-      let data: any;
+      let data: AniListGraphQLData;
       try {
         data = await this.fetchGraphQL(batchQuery, { ids: frontier.slice(0, 25) }, bypassCache);
       } catch (err) {
@@ -614,7 +681,7 @@ export class AniListProvider implements AnimeProvider {
       const mediaList = data?.Page?.media || [];
 
       for (const media of mediaList) {
-        const edges = (media?.relations?.edges || []).filter((edge: any) => {
+        const edges = (media?.relations?.edges || []).filter((edge) => {
           if (!edge?.node) return false;
           if (edge.node.type && edge.node.type !== 'ANIME') return false;
           if (edge.node.format && ALLOWED_NON_ANIME_FORMATS.has(edge.node.format)) return false;
@@ -622,6 +689,7 @@ export class AniListProvider implements AnimeProvider {
         });
 
         for (const edge of edges) {
+          if (!edge.node) continue;
           const targetId = Number(edge.node.id);
           if (!targetId || targetId === cleanId) continue;
 
@@ -644,7 +712,7 @@ export class AniListProvider implements AnimeProvider {
           if (
             !visitedIds.has(targetId) &&
             visitedIds.size + nextFrontier.length < MAX_NODES &&
-            EXPAND_RELATION_TYPES.has(edge.relationType)
+            Boolean(edge.relationType && EXPAND_RELATION_TYPES.has(edge.relationType))
           ) {
             visitedIds.add(targetId);
             nextFrontier.push(targetId);
@@ -748,7 +816,7 @@ export class AniListProvider implements AnimeProvider {
       }
     `;
 
-    const variables: Record<string, any> = {
+    const variables: Record<string, unknown> = {
       page: options.page || 1,
       perPage: options.limit || 25,
       sort: sortArray

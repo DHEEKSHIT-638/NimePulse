@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050608" />
+  <title>Offline — NimePulse</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: radial-gradient(ellipse 65% 40% at 50% 0%, rgba(99, 102, 241, 0.16), transparent),
+        #050608;
+      color: #f8fafc;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      border-radius: 24px;
+      padding: 32px;
+      background: rgba(15, 18, 28, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #22d3ee;
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(6, 182, 212, 0.25);
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    p {
+      margin: 0 0 24px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #94a3b8;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    button,
+    a {
+      border: 0;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: 12px;
+      transition: opacity 0.15s ease;
+    }
+    button {
+      color: #fff;
+      background: linear-gradient(90deg, #6366f1, #06b6d4);
+    }
+    a {
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    button:hover,
+    a:hover {
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">Offline Mode</div>
+    <h1>NimePulse Is Offline</h1>
+    <p>
+      Your device has no active network connection right now. Cached assets remain available locally, and you can retry syncing once you reconnect.
+    </p>
+    <div class="actions">
+      <button type="button" onclick="window.location.reload()">Retry Connection</button>
+      <a href="/library">Open Library</a>
+    </div>
+  </main>
+</body>
+</html>

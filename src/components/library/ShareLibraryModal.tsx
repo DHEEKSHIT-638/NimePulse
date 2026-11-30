@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, Check, Copy, ExternalLink, Share2, Sparkles, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
+import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 
 interface ShareLibraryModalProps {
   isOpen: boolean;
@@ -18,15 +19,7 @@ export function ShareLibraryModal({
   totalTracked
 }: ShareLibraryModalProps) {
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useAccessibleModal(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -44,11 +37,18 @@ export function ShareLibraryModal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-library-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl relative space-y-6"
+        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl relative space-y-6 focus:outline-none"
       >
         {/* Close Button */}
         <button
+          type="button"
+          aria-label="Close share dialog"
           onClick={onClose}
           className="absolute top-5 right-5 p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white transition-colors cursor-pointer"
         >
@@ -61,7 +61,7 @@ export function ShareLibraryModal({
             <Share2 className="w-4 h-4" />
             <span>NimePulse Social Intelligence</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-syne font-extrabold text-white">
+          <h2 id="share-library-modal-title" className="text-xl sm:text-2xl font-syne font-extrabold text-white">
             Share Your Anime Library
           </h2>
           <p className="text-xs text-slate-400 font-space leading-relaxed">

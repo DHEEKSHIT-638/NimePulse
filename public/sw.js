@@ -2,9 +2,11 @@
  * NimePulse Service Worker - Mobile Native PWA & Push Notifications Engine
  */
 
-const CACHE_NAME = 'nimepulse-v1';
+const CACHE_NAME = 'nimepulse-v3';
+const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
   '/',
+  OFFLINE_URL,
   '/manifest.json',
   '/logo-full.png',
   '/logo-icon.png',
@@ -24,6 +26,12 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -39,12 +47,23 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first strategy for data, Cache-first for icons
+// Network-first navigation with offline fallback, Cache-first for static icons
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Ignore non-GET or chrome-extension requests
-  if (event.request.method !== 'GET' || !url.protocol.startsWith('http')) {
+  // Ignore non-GET, non-HTTP, or cross-origin image/CDN requests (handled natively by browser)
+  if (event.request.method !== 'GET' || !url.protocol.startsWith('http') || url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Page navigations: network first with branded offline fallback page
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(async () => {
+        const cached = await caches.match(OFFLINE_URL);
+        return cached || Response.error();
+      })
+    );
     return;
   }
 

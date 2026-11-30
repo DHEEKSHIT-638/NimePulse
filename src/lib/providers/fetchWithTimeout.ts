@@ -72,12 +72,13 @@ export async function fetchWithTimeout(
         signal: controller.signal
       });
       return response;
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (callerSignal?.aborted && !timedOut) {
         throw new Error(`${label} request cancelled`);
       }
 
-      if (timedOut || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+      const errName = err instanceof Error ? err.name : '';
+      if (timedOut || errName === 'AbortError' || errName === 'TimeoutError') {
         lastError = new Error(`${label} request timed out after ${timeoutMs}ms`);
       } else {
         lastError = err instanceof Error ? err : new Error(String(err));

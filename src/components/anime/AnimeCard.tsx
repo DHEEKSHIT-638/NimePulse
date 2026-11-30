@@ -85,6 +85,7 @@ export function AnimeCard({
         href={detailHref}
         onClick={() => fromSource && saveOriginSource(fromSource)}
         className="relative aspect-[3/4.2] w-full overflow-hidden block bg-[#0B0E17]"
+        style={{ viewTransitionName: `anime-cover-${anime.id}` }}
       >
         <AnimeImage
           coverImage={anime.coverImage}
@@ -99,7 +100,7 @@ export function AnimeCard({
 
         {/* Top Floating Badges */}
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-space font-semibold bg-black/65 backdrop-blur-md text-cyan-300 border border-cyan-500/35">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-space font-semibold bg-black/80 text-cyan-300 border border-cyan-500/35">
             {anime.format === 'MOVIE' ? (
               <Film className="w-3 h-3 text-rose-400" />
             ) : (

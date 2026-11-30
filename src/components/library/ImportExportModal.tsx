@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, Download, Upload, Check, AlertCircle } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 
 interface ImportExportModalProps {
   isOpen: boolean;
@@ -18,15 +19,7 @@ export function ImportExportModal({
   const [jsonText, setJsonText] = useState('');
   const [isImporting, setIsImporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useAccessibleModal(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -76,8 +69,9 @@ export function ImportExportModal({
       } else {
         setStatusMessage({ type: 'error', text: data.error || 'Failed to import backup' });
       }
-    } catch (err: any) {
-      setStatusMessage({ type: 'error', text: `Invalid JSON syntax: ${err.message}` });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unexpected JSON parse error';
+      setStatusMessage({ type: 'error', text: `Invalid JSON syntax: ${msg}` });
     } finally {
       setIsImporting(false);
     }
@@ -89,14 +83,19 @@ export function ImportExportModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-export-modal-title"
+        className="w-full max-w-lg bg-[#090C16] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="p-5 border-b border-white/[0.08] flex items-center justify-between bg-black/40">
           <div>
-            <h3 className="text-base font-syne font-bold text-white">
-              Data Ownership & Migration
+            <h3 id="import-export-modal-title" className="text-base font-syne font-bold text-white">
+              Data Ownership &amp; Migration
             </h3>
             <p className="text-xs text-slate-400 font-space mt-0.5">
               Export and restore your entire anime tracking library locally
