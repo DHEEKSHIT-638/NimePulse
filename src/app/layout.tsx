@@ -15,7 +15,10 @@ import { ScrollToTopButton } from '@/components/ui/ScrollToTopButton';
 import { getSiteUrl, safeJsonLd } from '@/lib/seo/siteUrl';
 
 const siteUrl = getSiteUrl();
-const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const rawGoogleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const googleVerification = rawGoogleVerification
+  ? rawGoogleVerification.match(/content=["']([^"']+)["']/i)?.[1]?.trim() || rawGoogleVerification
+  : undefined;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
