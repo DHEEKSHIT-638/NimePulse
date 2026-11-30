@@ -77,24 +77,24 @@ describe('AnimeDatabase Persistent Repository', () => {
     const settings = db.settings.get('local_user');
     expect(settings).toBeDefined();
     expect(settings.userId).toBe('local_user');
-    expect(settings.titleLanguage).toBe('romaji');
+    expect(settings.titleLanguage).toBe('english');
     expect(settings.preferredTimezone).toBeDefined();
   });
 
   it('updates and persists user settings', () => {
     db.settings.update('local_user', {
-      titleLanguage: 'english',
+      titleLanguage: 'romaji',
       preferredTimezone: 'Asia/Tokyo'
     });
 
     const updated = db.settings.get('local_user');
-    expect(updated.titleLanguage).toBe('english');
+    expect(updated.titleLanguage).toBe('romaji');
     expect(updated.preferredTimezone).toBe('Asia/Tokyo');
 
     // Test persistence across re-instantiation
     const newDbInstance = new AnimeDatabase(TEST_DB_PATH);
     const reloaded = newDbInstance.settings.get('local_user');
-    expect(reloaded.titleLanguage).toBe('english');
+    expect(reloaded.titleLanguage).toBe('romaji');
     expect(reloaded.preferredTimezone).toBe('Asia/Tokyo');
   });
 

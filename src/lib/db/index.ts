@@ -24,7 +24,7 @@ export interface DatabaseSchema {
 const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
   userId,
   preferredTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-  titleLanguage: 'romaji',
+  titleLanguage: 'english',
   defaultLibraryTab: 'ALL',
   theme: 'dark',
   enableAirAlerts: true,
