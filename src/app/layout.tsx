@@ -45,48 +45,56 @@ const fontSyne = Syne({
 });
 
 const siteUrl = getSiteUrl();
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: 'NimePulse',
   category: 'entertainment',
   keywords: [
+    'NimePulse',
+    'Nime Pulse',
+    'anime tracker',
+    'live anime tracker',
     'anime release schedule',
     'anime episode countdown',
     'weekly anime airing calendar',
     'when does next episode air',
-    'live anime tracker',
     'anime broadcast time converter',
     'seasonal anime release tracker',
     'anime watchlist manager',
-    'anime prequel sequel guide',
-    'NimePulse'
+    'anime prequel sequel OVA guide'
   ],
   title: {
-    default: 'NimePulse — Live Anime Release Schedule, Episode Countdowns & Tracker',
+    default: 'NimePulse — Live Anime Tracker, Release Schedule & Episode Countdowns',
     template: '%s | NimePulse'
   },
   description:
-    'Track live anime episode countdowns, weekly broadcast schedules in your local timezone, confirmed episode totals, franchise seasons, and your personal anime watchlist.',
-  alternates: {
-    canonical: siteUrl
-  },
+    'NimePulse is a live anime tracker and release intelligence dashboard. Track weekly anime broadcast schedules in your local timezone, episode countdowns, confirmed totals, and franchise seasons.',
   manifest: '/manifest.json',
+  ...(googleVerification ? { verification: { google: googleVerification } } : {}),
   robots: {
     index: true,
-    follow: true
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+      'max-video-preview': -1
+    }
   },
   openGraph: {
     type: 'website',
     siteName: 'NimePulse',
-    title: 'NimePulse — Anime Release Intelligence & Live Schedule',
+    title: 'NimePulse — Live Anime Tracker & Release Schedule',
     description:
-      'Live anime broadcast radar, honest certainty states, multi-provider schedule sync, and personal watchlist tracking.',
-    images: [{ url: '/logo-icon.png', width: 512, height: 512, alt: 'NimePulse' }]
+      'Live anime broadcast radar, accurate episode countdowns in your local timezone, and personal watchlist tracking.',
+    images: [{ url: '/logo-icon.png', width: 512, height: 512, alt: 'NimePulse Logo' }]
   },
   twitter: {
-    card: 'summary',
-    title: 'NimePulse — Anime Release Intelligence & Live Schedule',
+    card: 'summary_large_image',
+    title: 'NimePulse — Live Anime Tracker & Release Schedule',
     description:
       'Live anime broadcast radar, honest certainty states, and persistent watchlist tracking.',
     images: ['/logo-icon.png']
@@ -133,20 +141,38 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: safeJsonLd({
               '@context': 'https://schema.org',
-              '@type': 'WebSite',
-              name: 'NimePulse',
-              alternateName: ['NimePulse Anime Tracker', 'NimePulse Schedule'],
-              url: siteUrl,
-              description:
-                'Live anime release schedule, accurate episode countdowns, and personal anime watchlist tracker.',
-              potentialAction: {
-                '@type': 'SearchAction',
-                target: {
-                  '@type': 'EntryPoint',
-                  urlTemplate: `${siteUrl}/explore?q={search_term_string}`
+              '@graph': [
+                {
+                  '@type': 'WebSite',
+                  name: 'NimePulse',
+                  alternateName: ['Nime Pulse', 'NimePulse Anime Tracker', 'NimePulse Schedule'],
+                  url: siteUrl,
+                  description:
+                    'Live anime tracker, broadcast release schedule, and accurate episode countdowns in your local timezone.',
+                  potentialAction: {
+                    '@type': 'SearchAction',
+                    target: {
+                      '@type': 'EntryPoint',
+                      urlTemplate: `${siteUrl}/explore?q={search_term_string}`
+                    },
+                    'query-input': 'required name=search_term_string'
+                  }
                 },
-                'query-input': 'required name=search_term_string'
-              }
+                {
+                  '@type': 'SoftwareApplication',
+                  name: 'NimePulse',
+                  applicationCategory: 'EntertainmentApplication',
+                  operatingSystem: 'Web, Android',
+                  url: siteUrl,
+                  offers: {
+                    '@type': 'Offer',
+                    price: '0',
+                    priceCurrency: 'USD'
+                  },
+                  description:
+                    'Real-time anime tracker with JST-to-local schedule conversion, episode countdown timers, delay alerts, and full franchise relations.'
+                }
+              ]
             })
           }}
         />

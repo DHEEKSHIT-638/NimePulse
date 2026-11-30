@@ -9,6 +9,7 @@ import { AnimeImage } from '../ui/AnimeImage';
 import { TruncatedTitle } from '../ui/TruncatedTitle';
 import { RelationsTriggerButton } from './RelationsModal';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { isTrackableAnime } from '@/lib/domain/trackability';
 import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
 import { Plus, Check, Loader2, Tv, Film, Calendar } from 'lucide-react';
@@ -50,6 +51,7 @@ export function AnimeCard({
   const subTitle = resolveSubtitle(anime, displayTitle, preferredTitleLanguage);
   const accentColor = anime.coverImage?.color || '#06B6D4';
   const detailHref = fromSource ? `/anime/${anime.id}?from=${fromSource}` : `/anime/${anime.id}`;
+  const canTrack = isTrackableAnime(anime.status);
 
   const handleTrackToggle = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -216,35 +218,37 @@ export function AnimeCard({
           </span>
         </div>
 
-        {/* Action Buttons: Track in Library + Seasons/Relations */}
+        {/* Action Buttons: Track in Library (airing/upcoming only) + Seasons/Relations */}
         <div className="flex items-center gap-1.5 pt-0.5">
-          <button
-            onClick={handleTrackToggle}
-            disabled={isTracked || isAdding}
-            className={clsx(
-              'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-sm whitespace-nowrap',
-              isTracked
-                ? 'bg-emerald-950/55 text-emerald-300 border border-emerald-500/45 cursor-default'
-                : 'bg-gradient-to-r from-indigo-600/25 via-cyan-600/20 to-indigo-600/25 hover:from-indigo-600 hover:via-cyan-600 hover:to-rose-500 text-slate-100 hover:text-white border border-cyan-500/30 hover:border-transparent'
-            )}
-          >
-            {isAdding ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span className="truncate">Saving...</span>
-              </>
-            ) : isTracked ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="truncate">Tracked</span>
-              </>
-            ) : (
-              <>
-                <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span className="truncate">Track</span>
-              </>
-            )}
-          </button>
+          {canTrack && (
+            <button
+              onClick={handleTrackToggle}
+              disabled={isTracked || isAdding}
+              className={clsx(
+                'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer shadow-sm whitespace-nowrap',
+                isTracked
+                  ? 'bg-emerald-950/55 text-emerald-300 border border-emerald-500/45 cursor-default'
+                  : 'bg-gradient-to-r from-indigo-600/25 via-cyan-600/20 to-indigo-600/25 hover:from-indigo-600 hover:via-cyan-600 hover:to-rose-500 text-slate-100 hover:text-white border border-cyan-500/30 hover:border-transparent'
+              )}
+            >
+              {isAdding ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span className="truncate">Saving...</span>
+                </>
+              ) : isTracked ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">Tracked</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="truncate">Track</span>
+                </>
+              )}
+            </button>
+          )}
 
           <RelationsTriggerButton
             animeId={anime.id}
@@ -253,9 +257,9 @@ export function AnimeCard({
             animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
             accentColor={accentColor}
             initialRelations={anime.relations}
-            label="Seasons"
-            compact
-            className="shrink-0 py-1.5"
+            label={canTrack ? 'Seasons' : 'Seasons & Info'}
+            compact={canTrack}
+            className={clsx('py-1.5', canTrack ? 'shrink-0' : 'w-full justify-center')}
           />
         </div>
       </div>

@@ -14,6 +14,7 @@ interface EpisodeScheduleListProps {
   onEpisodeWatchedToggle: (epNumber: number) => void;
   userTimezone: string;
   animeStatus?: AiringStatus;
+  allowTracking?: boolean;
 }
 
 export function EpisodeScheduleList({
@@ -21,7 +22,8 @@ export function EpisodeScheduleList({
   userWatchedCount,
   onEpisodeWatchedToggle,
   userTimezone,
-  animeStatus
+  animeStatus,
+  allowTracking = true
 }: EpisodeScheduleListProps) {
   if (episodes.length === 0) {
     const isFinished = animeStatus === 'FINISHED';
@@ -53,7 +55,7 @@ export function EpisodeScheduleList({
       <table className="w-full text-left border-collapse text-xs">
         <thead>
           <tr className="border-b border-white/[0.08] bg-black/40 text-slate-400 font-space font-semibold uppercase tracking-wider text-[10px]">
-            <th className="py-3.5 px-4">Watched</th>
+            {allowTracking && <th className="py-3.5 px-4">Watched</th>}
             <th className="py-3.5 px-4 font-mono-numbers">Ep #</th>
             <th className="py-3.5 px-4">Title</th>
             <th className="py-3.5 px-4 font-mono-numbers">Broadcast ({userTimezone.split('/').pop()?.replace('_', ' ')})</th>
@@ -87,19 +89,21 @@ export function EpisodeScheduleList({
                 )}
               >
                 {/* Watch Checkbox */}
-                <td className="py-3.5 px-4">
-                  <button
-                    onClick={() => onEpisodeWatchedToggle(ep.episodeNumber)}
-                    className={clsx(
-                      'w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer',
-                      isWatched
-                        ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
-                        : 'bg-black/50 border-white/10 text-slate-500 hover:border-cyan-500'
-                    )}
-                  >
-                    {isWatched && <Check className="w-3.5 h-3.5" />}
-                  </button>
-                </td>
+                {allowTracking && (
+                  <td className="py-3.5 px-4">
+                    <button
+                      onClick={() => onEpisodeWatchedToggle(ep.episodeNumber)}
+                      className={clsx(
+                        'w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer',
+                        isWatched
+                          ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
+                          : 'bg-black/50 border-white/10 text-slate-500 hover:border-cyan-500'
+                      )}
+                    >
+                      {isWatched && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  </td>
+                )}
 
                 {/* Episode Number */}
                 <td className="py-3.5 px-4 font-bold text-slate-100 font-mono-numbers">

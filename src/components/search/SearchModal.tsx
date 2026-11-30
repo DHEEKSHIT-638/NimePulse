@@ -10,6 +10,7 @@ import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { ChibiSearchLoader } from './ChibiSearchLoader';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { isTrackableAnime } from '@/lib/domain/trackability';
 import {
   clearRecentSearches,
   loadRecentSearches,
@@ -348,7 +349,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                     </div>
                   </Link>
 
-                  {/* Quick Actions: Seasons + Track */}
+                  {/* Quick Actions: Seasons + Track (when airing/upcoming) */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     <RelationsTriggerButton
                       animeId={anime.id}
@@ -362,30 +363,36 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                       onNavigate={onClose}
                     />
 
-                    <button
-                      onClick={() => handleQuickAdd(anime)}
-                      disabled={isAdded || isAdding}
-                      className={clsx(
-                        'px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
-                        isAdded
-                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
-                          : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
-                      )}
-                    >
-                      {isAdding ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : isAdded ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Tracked</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Track</span>
-                        </>
-                      )}
-                    </button>
+                    {isTrackableAnime(anime.status) ? (
+                      <button
+                        onClick={() => handleQuickAdd(anime)}
+                        disabled={isAdded || isAdding}
+                        className={clsx(
+                          'px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-space font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer',
+                          isAdded
+                            ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-600/40'
+                            : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-sm'
+                        )}
+                      >
+                        {isAdding ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isAdded ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Tracked</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Track</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="px-2.5 py-1.5 rounded-xl text-[11px] font-space font-medium bg-white/[0.04] text-slate-400 border border-white/10 shrink-0">
+                        Aired
+                      </span>
+                    )}
                   </div>
                 </div>
               );

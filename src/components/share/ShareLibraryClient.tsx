@@ -9,6 +9,7 @@ import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { isTrackableAnime } from '@/lib/domain/trackability';
 import { upsertClientTrack } from '@/lib/storage/clientVault';
 import {
   Check,
@@ -253,29 +254,31 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
               </div>
 
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleTrackAnime(anime.id)}
-                  disabled={isAdded}
-                  className={clsx(
-                    'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm whitespace-nowrap',
-                    isAdded
-                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/50'
-                      : 'bg-white/[0.06] hover:bg-cyan-600 text-slate-200 hover:text-white border border-white/10'
-                  )}
-                >
-                  {isAdded ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="truncate">Added</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Track</span>
-                    </>
-                  )}
-                </button>
+                {isTrackableAnime(anime.status) && (
+                  <button
+                    type="button"
+                    onClick={() => handleTrackAnime(anime.id)}
+                    disabled={isAdded}
+                    className={clsx(
+                      'flex-1 min-w-0 py-1.5 px-2.5 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm whitespace-nowrap',
+                      isAdded
+                        ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/50'
+                        : 'bg-white/[0.06] hover:bg-cyan-600 text-slate-200 hover:text-white border border-white/10'
+                    )}
+                  >
+                    {isAdded ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="truncate">Added</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Track</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <RelationsTriggerButton
                   animeId={anime.id}
@@ -284,9 +287,9 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
                   animeCover={anime.coverImage?.extraLarge || anime.coverImage?.large}
                   accentColor={anime.coverImage?.color}
                   initialRelations={anime.relations}
-                  label="Seasons"
-                  compact
-                  className="shrink-0 py-1.5"
+                  label={isTrackableAnime(anime.status) ? 'Seasons' : 'Seasons & Info'}
+                  compact={isTrackableAnime(anime.status)}
+                  className={clsx('py-1.5', isTrackableAnime(anime.status) ? 'shrink-0' : 'w-full justify-center')}
                 />
               </div>
             </div>

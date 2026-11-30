@@ -16,6 +16,7 @@ import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
 import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
+import { isTrackableAnime } from '@/lib/domain/trackability';
 import { isSafeHttpUrl } from '@/lib/security/validators';
 import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { readClientLibrary, upsertClientTrack } from '@/lib/storage/clientVault';
@@ -29,6 +30,7 @@ import {
   Bookmark,
   ArrowLeft,
   Check,
+  CheckCircle2,
   Plus,
   Loader2
 } from 'lucide-react';
@@ -332,6 +334,7 @@ export function AnimeDetailClient({
   const displayTitle = resolveDisplayTitle(anime, titleLanguage);
   const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
   const accentColor = anime.coverImage?.color || '#06B6D4';
+  const canTrack = isTrackableAnime(anime.status);
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -352,33 +355,43 @@ export function AnimeDetailClient({
         </Suspense>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            disabled={isQuickTracking}
-            onClick={handleQuickTrack}
-            data-testid="anime-detail-track-btn"
-            className={clsx(
-              'inline-flex items-center gap-1.5 text-xs font-space font-semibold px-3.5 py-2 rounded-xl border transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-75',
-              tracking
-                ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/70'
-                : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 border-cyan-400/50 text-white shadow-lg shadow-cyan-500/20'
-            )}
-          >
-            {isQuickTracking ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : tracking ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Plus className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {tracking
-                ? `Tracking (${tracking.status.replace('_', ' ')})`
-                : isQuickTracking
-                ? 'Adding...'
-                : 'Track Anime'}
+          {canTrack ? (
+            <button
+              type="button"
+              disabled={isQuickTracking}
+              onClick={handleQuickTrack}
+              data-testid="anime-detail-track-btn"
+              className={clsx(
+                'inline-flex items-center gap-1.5 text-xs font-space font-semibold px-3.5 py-2 rounded-xl border transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-75',
+                tracking
+                  ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/70'
+                  : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 border-cyan-400/50 text-white shadow-lg shadow-cyan-500/20'
+              )}
+            >
+              {isQuickTracking ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : tracking ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {tracking
+                  ? `Tracking (${tracking.status.replace('_', ' ')})`
+                  : isQuickTracking
+                  ? 'Adding...'
+                  : 'Track Anime'}
+              </span>
+            </button>
+          ) : (
+            <span
+              data-testid="anime-completed-badge"
+              className="inline-flex items-center gap-1.5 text-xs font-space font-semibold px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-indigo-400" />
+              <span>{anime.status === 'CANCELLED' ? 'Broadcast Cancelled' : 'Already Aired'}</span>
             </span>
-          </button>
+          )}
 
           <RelationsTriggerButton
             animeId={anime.id}
@@ -504,7 +517,7 @@ export function AnimeDetailClient({
                   </div>
                   <div className="text-xs text-slate-300 font-space">
                     Airs in local timezone ({timezone.split('/').pop()?.replace('_', ' ')}):{' '}
-                    <span className="font-mono-numbers text-white font-semibold">
+                    <span suppressHydrationWarning className="font-mono-numbers text-white font-semibold">
                       {new Date(anime.nextEpisode.airingAtUnix * 1000).toLocaleString([], {
                         weekday: 'short',
                         month: 'short',
@@ -530,75 +543,93 @@ export function AnimeDetailClient({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Tracking Card & Provenance & Grouped Franchise & Streaming */}
         <div className="space-y-6">
-          {/* Personal Watch Tracking Widget */}
-          <div id="tracking-console" className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
-                <Bookmark className="w-4 h-4 text-rose-400" />
-                Personal Watch Status
-              </h3>
-              {tracking && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-space font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/50">
-                  Tracked
-                </span>
-              )}
-            </div>
+          {/* Personal Watch Tracking Widget (omitted for concluded series unless already tracked) */}
+          {canTrack || tracking ? (
+            <div id="tracking-console" className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
+                  <Bookmark className="w-4 h-4 text-rose-400" />
+                  Personal Watch Status
+                </h3>
+                {tracking && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-space font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/50">
+                    Tracked
+                  </span>
+                )}
+              </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['WATCHING', 'COMPLETED', 'PLANNING', 'ON_HOLD', 'DROPPED'] as UserTrackingStatus[]).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setWatchStatus(st)}
-                    className={clsx(
-                      'py-1.5 text-center text-xs font-space font-medium rounded-xl border transition-colors duration-150 cursor-pointer',
-                      watchStatus === st
-                        ? 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-teal-500 text-white border-transparent shadow-sm'
-                        : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:text-white hover:bg-white/[0.07]'
-                    )}
-                  >
-                    {st.replace('_', ' ')}
-                  </button>
-                )
-              )}
-            </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['WATCHING', 'COMPLETED', 'PLANNING', 'ON_HOLD', 'DROPPED'] as UserTrackingStatus[]).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setWatchStatus(st)}
+                      className={clsx(
+                        'py-1.5 text-center text-xs font-space font-medium rounded-xl border transition-colors duration-150 cursor-pointer',
+                        watchStatus === st
+                          ? 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-teal-500 text-white border-transparent shadow-sm'
+                          : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:text-white hover:bg-white/[0.07]'
+                      )}
+                    >
+                      {st.replace('_', ' ')}
+                    </button>
+                  )
+                )}
+              </div>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-slate-300 font-space">
-                <span>Episodes Watched:</span>
-                <span className="font-mono-numbers font-bold text-white">
-                  {episodesWatched} / {anime.episodesAnnounced || '?'}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-slate-300 font-space">
+                  <span>Episodes Watched:</span>
+                  <span className="font-mono-numbers font-bold text-white">
+                    {episodesWatched} / {anime.episodesAnnounced || '?'}
+                  </span>
+                </div>
+                <ProgressBar current={episodesWatched} total={anime.episodesAnnounced} showLabels={false} />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-300 block mb-1.5 font-space">Personal Rating (1-10)</label>
+                <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setUserScore(userScore === num ? null : num)}
+                      className={clsx(
+                        'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-colors duration-150 cursor-pointer',
+                        userScore === num
+                          ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
+                          : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:border-amber-400/50'
+                      )}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <Button variant="primary" size="sm" className="w-full" onClick={handleSaveTracking}>
+                Save Watch Progress
+              </Button>
+            </div>
+          ) : (
+            <div className="glass-panel p-5 rounded-2xl border border-white/[0.08] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-space font-bold text-sm text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-indigo-400" />
+                  Broadcast Concluded
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono-numbers font-semibold bg-indigo-950/70 text-indigo-200 border border-indigo-500/35">
+                  {anime.episodesAnnounced ? `${anime.episodesAnnounced} Eps` : anime.status}
                 </span>
               </div>
-              <ProgressBar current={episodesWatched} total={anime.episodesAnnounced} showLabels={false} />
+              <p className="text-xs text-slate-400 font-space leading-relaxed">
+                This season has already finished airing, so live episode tracking is not required. Use{' '}
+                <strong className="text-slate-200">Switch Season / Relations</strong> above to track an airing or upcoming sequel.
+              </p>
             </div>
-
-            <div>
-              <label className="text-xs text-slate-300 block mb-1.5 font-space">Personal Rating (1-10)</label>
-              <div className="flex items-center gap-1 overflow-x-auto pb-1">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                  <button
-                    key={num}
-                    type="button"
-                    onClick={() => setUserScore(userScore === num ? null : num)}
-                    className={clsx(
-                      'w-7 h-7 rounded-lg text-xs font-bold font-mono-numbers border flex items-center justify-center transition-colors duration-150 cursor-pointer',
-                      userScore === num
-                        ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
-                        : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:border-amber-400/50'
-                    )}
-                  >
-                    {num}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <Button variant="primary" size="sm" className="w-full" onClick={handleSaveTracking}>
-              Save Watch Progress
-            </Button>
-          </div>
+          )}
 
           {/* Provenance & Reliability Card */}
           <ProvenanceCard anime={anime} />
@@ -714,7 +745,9 @@ export function AnimeDetailClient({
                   Broadcast Schedule &amp; Episodes
                 </h3>
                 <p className="text-xs text-slate-400 font-space mt-0.5">
-                  Times displayed in {timezone}. Click checkmark to log watched episodes.
+                  {canTrack || tracking
+                    ? `Times displayed in ${timezone}. Click checkmark to log watched episodes.`
+                    : `Times displayed in ${timezone}. Complete episode archive for this broadcast run.`}
                 </p>
               </div>
               <span className="text-xs font-mono-numbers text-slate-300 bg-white/[0.04] px-3 py-1 rounded-xl border border-white/10">
@@ -728,6 +761,7 @@ export function AnimeDetailClient({
               onEpisodeWatchedToggle={handleEpisodeWatchedToggle}
               userTimezone={timezone}
               animeStatus={anime.status}
+              allowTracking={canTrack || Boolean(tracking)}
             />
           </div>
         </div>

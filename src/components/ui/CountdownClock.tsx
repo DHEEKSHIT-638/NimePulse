@@ -95,19 +95,19 @@ export function CountdownClock({
       <div className="flex items-center gap-1">
         {countdown.days > 0 && (
           <>
-            <span className="font-bold text-slate-100">{countdown.days}</span>
+            <span suppressHydrationWarning className="font-bold text-slate-100">{countdown.days}</span>
             <span className="text-xs text-slate-400 mr-1">d</span>
           </>
         )}
-        <span className="font-bold text-slate-100">
+        <span suppressHydrationWarning className="font-bold text-slate-100">
           {String(countdown.hours).padStart(2, '0')}
         </span>
         <span className="text-xs text-slate-400 mr-1">h</span>
-        <span className="font-bold text-slate-100">
+        <span suppressHydrationWarning className="font-bold text-slate-100">
           {String(countdown.minutes).padStart(2, '0')}
         </span>
         <span className="text-xs text-slate-400 mr-1">m</span>
-        <span className="font-bold text-slate-100">
+        <span suppressHydrationWarning className="font-bold text-slate-100">
           {String(countdown.seconds).padStart(2, '0')}
         </span>
         <span className="text-xs text-slate-400">s</span>
