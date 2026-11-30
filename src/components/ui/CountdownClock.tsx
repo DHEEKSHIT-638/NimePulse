@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { calculateCountdown, CountdownResult } from '@/lib/domain/scheduleCalculator';
-import { Clock, Radio } from 'lucide-react';
+import { Radio } from 'lucide-react';
 import clsx from 'clsx';
 
 interface CountdownClockProps {

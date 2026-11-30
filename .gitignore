@@ -15,3 +15,5 @@ data/*.json
 tsconfig.tsbuildinfo
 coverage/
 .DS_Store
+Logo1.png
+Logo2.png

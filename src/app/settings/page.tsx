@@ -27,7 +27,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<UserSettings | null>(contextSettings);
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [showDevLogs, setShowDevLogs] = useState(false);

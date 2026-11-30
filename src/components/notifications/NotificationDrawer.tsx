@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { AppNotification } from '@/lib/types/schedule';
-import { Bell, CheckCheck, Clock, X, AlertTriangle, Calendar, Radio, BellRing, ShieldCheck } from 'lucide-react';
+import { Bell, CheckCheck, X, AlertTriangle, Calendar, Radio, BellRing, ShieldCheck } from 'lucide-react';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import clsx from 'clsx';
 
@@ -14,7 +14,7 @@ interface NotificationDrawerProps {
 
 export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: NotificationDrawerProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [, setIsLoading] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
   const drawerRef = useAccessibleModal(isOpen, onClose);
 

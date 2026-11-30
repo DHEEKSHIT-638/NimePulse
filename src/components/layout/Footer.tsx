@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Database, Clock, Radio, Sparkles } from 'lucide-react';
+import { ShieldCheck, Database, Clock } from 'lucide-react';
 
 export function Footer() {
   return (

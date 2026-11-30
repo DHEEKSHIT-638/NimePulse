@@ -19,7 +19,10 @@ export async function GET(
 
     const rawRecords = db.library.getAll(targetUserId);
     // Strip private user notes before exposing public share view
-    const records = rawRecords.map(({ notes: _privateNotes, ...publicRecord }) => publicRecord);
+    const records = rawRecords.map((rec) => ({
+      ...rec,
+      notes: ''
+    }));
 
     const totalAnime = records.length;
     const watchingCount = records.filter((r) => r.status === 'WATCHING').length;

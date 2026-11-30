@@ -1,4 +1,4 @@
-import { AnimeTitles, AnimeWork, TitleLanguagePreference } from '../types/anime';
+import { AnimeTitles, TitleLanguagePreference } from '../types/anime';
 
 const NON_LATIN_SCRIPT_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/;
 

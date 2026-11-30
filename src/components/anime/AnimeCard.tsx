@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { AnimeWork } from '@/lib/types/anime';
-import { Badge } from '../ui/Badge';
 import { CertaintyPill } from '../ui/CertaintyPill';
 import { CountdownClock } from '../ui/CountdownClock';
 import { AnimeImage } from '../ui/AnimeImage';

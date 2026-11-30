@@ -68,19 +68,19 @@ export function useAiringAlerts(onNewNotification?: () => void) {
                   .catch(() => {
                     try {
                       new Notification(notifTitle, notifOptions);
-                    } catch (e) {}
+                    } catch {}
                   });
               } else {
                 try {
                   new Notification(notifTitle, notifOptions);
-                } catch (e) {}
+                } catch {}
               }
             }
 
             onNewNotification?.();
           }
         }
-      } catch (err) {
+      } catch {
         // Background check failed gracefully
       }
     };

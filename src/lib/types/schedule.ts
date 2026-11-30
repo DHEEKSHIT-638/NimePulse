@@ -1,4 +1,4 @@
-import { AnimeRelation, AnimeTitles, AnimeWork, ScheduleCertainty } from './anime';
+import { AnimeRelation, AnimeTitles, ScheduleCertainty } from './anime';
 
 export interface ScheduleEvent {
   episodeId: string;

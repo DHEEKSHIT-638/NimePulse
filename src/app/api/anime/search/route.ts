@@ -30,11 +30,6 @@ export async function GET(request: NextRequest) {
 
     // Check upfront for typo correction
     const correction = findTypoCorrection(query, allKnown);
-    const hasHighConfidenceCorrection = Boolean(
-      correction &&
-      correction.similarity >= 0.68 &&
-      correction.correctedTitle.toLowerCase() !== query.toLowerCase()
-    );
 
     let results = await aggregator.search({ query, limit: resultLimit });
     let didYouMean: string | null = null;
