@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
+  checkDistributedRateLimit,
   checkRateLimit,
   getClientIp,
   resetRateLimitsForTests
@@ -38,5 +39,12 @@ describe('Rate Limiter & Client IP Security', () => {
     expect(checkRateLimit('test:bypass', opts).allowed).toBe(true);
     expect(checkRateLimit('test:bypass', opts).allowed).toBe(true);
     expect(checkRateLimit('test:bypass', opts).allowed).toBe(true);
+  });
+
+  it('falls back to in-memory limiter cleanly in checkDistributedRateLimit', async () => {
+    const opts = { windowMs: 10_000, maxRequests: 2, forceInTest: true, tier: 'api' as const };
+    expect((await checkDistributedRateLimit('test:dist', opts)).allowed).toBe(true);
+    expect((await checkDistributedRateLimit('test:dist', opts)).allowed).toBe(true);
+    expect((await checkDistributedRateLimit('test:dist', opts)).allowed).toBe(false);
   });
 });

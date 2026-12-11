@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiRatelimit, authRatelimit } from '@/lib/redis';
 
 interface RateLimitOptions {
   windowMs: number;
@@ -88,4 +89,34 @@ export function rateLimitResponse(
 
 export function resetRateLimitsForTests(): void {
   buckets.clear();
+}
+
+export async function checkDistributedRateLimit(
+  key: string,
+  options: RateLimitOptions & { tier?: 'api' | 'auth' }
+): Promise<RateLimitResult> {
+  if (process.env.NODE_ENV === 'test' && !options.forceInTest) {
+    return { allowed: true, remaining: options.maxRequests, retryAfterSec: 0 };
+  }
+
+  const limiter = options.tier === 'auth' ? authRatelimit : apiRatelimit;
+  if (!limiter) {
+    return checkRateLimit(key, options);
+  }
+
+  try {
+    const result = await limiter.limit(key);
+    await result.pending;
+    if (!result.success) {
+      const retryAfterSec = Math.max(1, Math.ceil((result.reset - Date.now()) / 1000));
+      return { allowed: false, remaining: 0, retryAfterSec };
+    }
+    return {
+      allowed: true,
+      remaining: Math.max(0, result.remaining),
+      retryAfterSec: 0
+    };
+  } catch {
+    return checkRateLimit(key, options);
+  }
 }
