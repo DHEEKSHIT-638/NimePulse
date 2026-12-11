@@ -54,14 +54,15 @@ function ContextBackLink() {
 
   const target =
     origin === 'explore'
-      ? { href: '/explore?restore=1', label: 'Back to Explore' }
+      ? { href: '/explore?restore=1', label: 'Back to Explore', preserveScroll: true }
       : origin === 'library'
-      ? { href: '/library', label: 'Back to Library' }
-      : { href: '/schedule', label: 'Back to Schedule' };
+      ? { href: '/library', label: 'Back to Library', preserveScroll: false }
+      : { href: '/schedule?restore=1', label: 'Back to Schedule', preserveScroll: true };
 
   return (
     <Link
       href={target.href}
+      scroll={!target.preserveScroll}
       className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-cyan-300 font-space font-medium px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors"
     >
       <ArrowLeft className="w-3.5 h-3.5" />

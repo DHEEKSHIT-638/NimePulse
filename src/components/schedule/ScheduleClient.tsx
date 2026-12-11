@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { DayScheduleGroup } from '@/lib/types/schedule';
 import { ScheduleFilterBar } from '@/components/schedule/ScheduleFilterBar';
 import { DailyView } from '@/components/schedule/DailyView';
@@ -10,6 +10,11 @@ import { SkeletonHero, SkeletonSchedule } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
+import {
+  clearScheduleRestoreFlag,
+  peekScheduleViewState,
+  saveScheduleViewState
+} from '@/lib/domain/navigationContext';
 import { Radio } from 'lucide-react';
 
 interface CachedSchedule {
@@ -35,11 +40,36 @@ export function ScheduleClient() {
   const [selectedTimezone, setSelectedTimezone] = useState<string>(timezone || 'UTC');
   const [filterMode, setFilterMode] = useState<'ALL' | 'TODAY' | 'DELAYED'>('ALL');
   const [viewMode, setViewMode] = useState<'timeline' | 'weekly'>('timeline');
+  const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
+  const [initialSpotlightIndex, setInitialSpotlightIndex] = useState<number>(0);
+  const [hasRestoredInit, setHasRestoredInit] = useState(false);
 
   const cacheKey = `schedule:${selectedTimezone}:${trackedOnly}`;
   const [days, setDays] = useState<DayScheduleGroup[]>([]);
   const [totalEvents, setTotalEvents] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
+  const pendingScrollYRef = useRef<number | null>(null);
+  const spotlightIndexRef = useRef<number>(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const saved = peekScheduleViewState();
+    if (saved && (params.get('restore') === '1' || saved.shouldRestore)) {
+      setTrackedOnly(saved.trackedOnly);
+      setFilterMode(saved.filterMode);
+      setViewMode(saved.viewMode);
+      setSelectedDayDate(saved.selectedDayDate ?? null);
+      setInitialSpotlightIndex(saved.spotlightIndex || 0);
+      spotlightIndexRef.current = saved.spotlightIndex || 0;
+      if (saved.scrollY > 0) {
+        pendingScrollYRef.current = saved.scrollY;
+      }
+      if (params.get('restore') === '1') {
+        window.history.replaceState(null, '', '/schedule');
+      }
+    }
+    setHasRestoredInit(true);
+  }, []);
 
   useEffect(() => {
     if (timezone) {
@@ -80,8 +110,56 @@ export function ScheduleClient() {
   );
 
   useEffect(() => {
+    if (!hasRestoredInit) return;
     fetchSchedule(false);
-  }, [fetchSchedule]);
+  }, [fetchSchedule, hasRestoredInit]);
+
+  useEffect(() => {
+    if (!hasRestoredInit || isLoading || days.length === 0 || pendingScrollYRef.current === null) {
+      return;
+    }
+    const targetY = pendingScrollYRef.current;
+    pendingScrollYRef.current = null;
+    clearScheduleRestoreFlag();
+
+    let timerId: number | undefined;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        timerId = window.setTimeout(() => {
+          if (Math.abs((window.scrollY || 0) - targetY) > 40) {
+            window.scrollTo({ top: targetY, behavior: 'auto' });
+          }
+        }, 70);
+      });
+    });
+
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [hasRestoredInit, isLoading, days.length]);
+
+  const handleCaptureSchedulePosition = useCallback(() => {
+    saveScheduleViewState({
+      scrollY: window.scrollY || document.documentElement.scrollTop || 0,
+      filterMode,
+      viewMode,
+      trackedOnly,
+      selectedDayDate,
+      spotlightIndex: spotlightIndexRef.current,
+      shouldRestore: true
+    });
+  }, [filterMode, viewMode, trackedOnly, selectedDayDate]);
+
+  const handleRootClickCapture = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('a[href*="/anime/"]')) {
+        handleCaptureSchedulePosition();
+      }
+    },
+    [handleCaptureSchedulePosition]
+  );
 
   useEffect(() => {
     const onRefresh = () => fetchSchedule(true);
@@ -150,11 +228,18 @@ export function ScheduleClient() {
   const allEvents = useMemo(() => days.flatMap((d) => d.events), [days]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" onClickCapture={handleRootClickCapture}>
       {isLoading && days.length === 0 ? (
         <SkeletonHero />
       ) : (
-        <SpotlightCarousel events={allEvents} onTrackToggle={handleTrackToggle} />
+        <SpotlightCarousel
+          events={allEvents}
+          onTrackToggle={handleTrackToggle}
+          initialIndex={initialSpotlightIndex}
+          onIndexChange={(idx) => {
+            spotlightIndexRef.current = idx;
+          }}
+        />
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
@@ -192,7 +277,12 @@ export function ScheduleClient() {
       {isLoading && days.length === 0 ? (
         <SkeletonSchedule />
       ) : viewMode === 'timeline' ? (
-        <DailyView days={displayedDays} onTrackToggle={handleTrackToggle} />
+        <DailyView
+          days={displayedDays}
+          onTrackToggle={handleTrackToggle}
+          selectedDayDate={selectedDayDate}
+          onSelectedDayDateChange={setSelectedDayDate}
+        />
       ) : (
         <WeeklyView days={displayedDays} />
       )}

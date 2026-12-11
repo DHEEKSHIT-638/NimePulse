@@ -24,7 +24,7 @@ import { NotificationDrawer } from '../notifications/NotificationDrawer';
 import { MobileTabBar } from './MobileTabBar';
 import { useAiringAlerts } from '@/hooks/useAiringAlerts';
 import { getTimezoneDisplay } from '@/lib/domain/timezone';
-import { clearExploreRestoreFlag } from '@/lib/domain/navigationContext';
+import { clearExploreRestoreFlag, clearScheduleRestoreFlag } from '@/lib/domain/navigationContext';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import clsx from 'clsx';
 
@@ -145,7 +145,11 @@ export function Navbar() {
 
           {/* Logo Brand */}
           <div className="flex items-center gap-5 sm:gap-7">
-            <Link href="/schedule" className="flex items-center gap-3 group">
+            <Link
+              href="/schedule"
+              onClick={() => clearScheduleRestoreFlag()}
+              className="flex items-center gap-3 group"
+            >
               <div className="relative h-8 sm:h-9 w-auto flex items-center">
                 <img
                   src="/logo-full.png"
@@ -170,6 +174,7 @@ export function Navbar() {
                     prefetch={true}
                     onClick={() => {
                       if (link.href === '/explore') clearExploreRestoreFlag();
+                      if (link.href === '/schedule') clearScheduleRestoreFlag();
                     }}
                     className={clsx(
                       'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-space font-medium transition-colors duration-200 border whitespace-nowrap shrink-0',
@@ -322,7 +327,11 @@ export function Navbar() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
+                  onClick={() => {
+                    if (link.href === '/explore') clearExploreRestoreFlag();
+                    if (link.href === '/schedule') clearScheduleRestoreFlag();
+                    setIsMobileMenuOpen(false);
+                  }}
                   className={clsx(
                     'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-space font-medium transition-colors border',
                     isActive

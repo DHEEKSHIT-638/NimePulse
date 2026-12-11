@@ -17,11 +17,23 @@ import clsx from 'clsx';
 interface DailyViewProps {
   days: DayScheduleGroup[];
   onTrackToggle?: (animeId: string) => void;
+  selectedDayDate?: string | null;
+  onSelectedDayDateChange?: (date: string | null) => void;
 }
 
-export function DailyView({ days, onTrackToggle }: DailyViewProps) {
+export function DailyView({
+  days,
+  onTrackToggle,
+  selectedDayDate: controlledDayDate,
+  onSelectedDayDateChange
+}: DailyViewProps) {
   const { titleLanguage } = useSettings();
-  const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
+  const [internalDayDate, setInternalDayDate] = useState<string | null>(null);
+  const selectedDayDate = controlledDayDate !== undefined ? controlledDayDate : internalDayDate;
+  const setSelectedDayDate = (next: string | null) => {
+    setInternalDayDate(next);
+    onSelectedDayDateChange?.(next);
+  };
   const [localTrackedIds, setLocalTrackedIds] = useState<Set<string>>(() => getClientTrackedIds());
 
   React.useEffect(() => {

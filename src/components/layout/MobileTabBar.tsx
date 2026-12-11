@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { clearExploreRestoreFlag, clearScheduleRestoreFlag } from '@/lib/domain/navigationContext';
 import { Calendar, Compass, Bookmark, Settings, Search } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -72,6 +73,10 @@ export function MobileTabBar({ onSearchOpen }: MobileTabBarProps) {
               key={tab.href}
               href={tab.href}
               prefetch={true}
+              onClick={() => {
+                if (tab.href === '/explore') clearExploreRestoreFlag();
+                if (tab.href === '/schedule') clearScheduleRestoreFlag();
+              }}
               className={clsx(
                 'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative',
                 isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
