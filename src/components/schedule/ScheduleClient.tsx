@@ -2,14 +2,16 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { DayScheduleGroup } from '@/lib/types/schedule';
+import { AnimeWork } from '@/lib/types/anime';
 import { ScheduleFilterBar } from '@/components/schedule/ScheduleFilterBar';
 import { DailyView } from '@/components/schedule/DailyView';
 import { WeeklyView } from '@/components/schedule/WeeklyView';
 import { SpotlightCarousel } from '@/components/schedule/SpotlightCarousel';
 import { SkeletonHero, SkeletonSchedule } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
-import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { getClientCached, seedClientAnimePreview, setClientCached } from '@/lib/cache/clientDataCache';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
+import { useIsomorphicLayoutEffect } from '@/lib/hooks/useIsomorphicLayoutEffect';
 import {
   clearScheduleRestoreFlag,
   peekScheduleViewState,
@@ -51,9 +53,12 @@ export function ScheduleClient() {
   const pendingScrollYRef = useRef<number | null>(null);
   const spotlightIndexRef = useRef<number>(0);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const saved = peekScheduleViewState();
+    const effectiveTz = timezone || 'UTC';
+    let effectiveTracked = false;
+
     if (saved && (params.get('restore') === '1' || saved.shouldRestore)) {
       setTrackedOnly(saved.trackedOnly);
       setFilterMode(saved.filterMode);
@@ -61,6 +66,7 @@ export function ScheduleClient() {
       setSelectedDayDate(saved.selectedDayDate ?? null);
       setInitialSpotlightIndex(saved.spotlightIndex || 0);
       spotlightIndexRef.current = saved.spotlightIndex || 0;
+      effectiveTracked = saved.trackedOnly;
       if (saved.scrollY > 0) {
         pendingScrollYRef.current = saved.scrollY;
       }
@@ -68,8 +74,17 @@ export function ScheduleClient() {
         window.history.replaceState(null, '', '/schedule');
       }
     }
+
+    // Hydrate cached schedule BEFORE paint so returning users never see a skeleton flash
+    const cached = getClientCached<CachedSchedule>(`schedule:${effectiveTz}:${effectiveTracked}`);
+    if (cached && cached.days.length > 0) {
+      setDays(applyClientTrackedState(cached.days));
+      setTotalEvents(cached.totalEvents);
+      setIsLoading(false);
+    }
+
     setHasRestoredInit(true);
-  }, []);
+  }, [timezone]);
 
   useEffect(() => {
     if (timezone) {
@@ -151,14 +166,80 @@ export function ScheduleClient() {
     });
   }, [filterMode, viewMode, trackedOnly, selectedDayDate]);
 
+  const allEvents = useMemo(() => days.flatMap((d) => d.events), [days]);
+
   const handleRootClickCapture = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('a[href*="/anime/"]')) {
+      const link = (e.target as HTMLElement | null)?.closest('a[href*="/anime/"]') as HTMLAnchorElement | null;
+      if (link) {
         handleCaptureSchedulePosition();
+        const href = link.getAttribute('href') || '';
+        const match = href.match(/\/anime\/([^/?#]+)/);
+        const clickedId = match?.[1];
+        if (clickedId) {
+          const ev = allEvents.find((item) => item.animeId === clickedId);
+          if (ev) {
+            const preview: AnimeWork = {
+              id: ev.animeId,
+              externalIds: {
+                anilist: ev.animeId.startsWith('al-') ? Number(ev.animeId.slice(3)) || undefined : undefined
+              },
+              canonicalTitle: ev.animeTitle,
+              titles: ev.animeTitles || {
+                romaji: ev.animeTitle,
+                english: ev.animeTitle,
+                native: null,
+                synonyms: []
+              },
+              format: (ev.format as AnimeWork['format']) || 'TV',
+              status: 'RELEASING',
+              synopsis: null,
+              episodesAnnounced: ev.totalEpisodesAnnounced,
+              episodeCountCertainty: ev.totalEpisodesAnnounced !== null ? 'CONFIRMED' : 'UNANNOUNCED',
+              episodesAiredCount: Math.max(0, ev.episodeNumber - 1),
+              latestAiredEpisode: Math.max(0, ev.episodeNumber - 1) || null,
+              coverImage: {
+                extraLarge: ev.animeCover,
+                large: ev.animeCover,
+                medium: ev.animeCover,
+                color: ev.accentColor || '#06B6D4'
+              },
+              bannerImage: null,
+              genres: ev.genres || [],
+              studios: ev.studios || [],
+              broadcast: {
+                dayOfWeek: null,
+                timeJST: ev.jstTimeString || null,
+                timezone: 'Asia/Tokyo',
+                standardAirHour: null,
+                standardAirMinute: null
+              },
+              nextEpisode: {
+                episodeNumber: ev.episodeNumber,
+                airingAtUnix: ev.airingAtUnix,
+                certainty: ev.certainty,
+                isOverdue: ev.isOverdue
+              },
+              seasons: [],
+              episodes: [],
+              relations: ev.relations || [],
+              externalLinks: [],
+              provenance: {
+                source: 'anilist',
+                externalId: ev.animeId,
+                retrievedAt: new Date().toISOString(),
+                lastVerifiedAt: new Date().toISOString(),
+                confidence: ev.certainty
+              },
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            };
+            seedClientAnimePreview(clickedId, preview);
+          }
+        }
       }
     },
-    [handleCaptureSchedulePosition]
+    [handleCaptureSchedulePosition, allEvents]
   );
 
   useEffect(() => {
@@ -224,8 +305,6 @@ export function ScheduleClient() {
         }),
     [days, filterMode]
   );
-
-  const allEvents = useMemo(() => days.flatMap((d) => d.events), [days]);
 
   return (
     <div className="space-y-8" onClickCapture={handleRootClickCapture}>

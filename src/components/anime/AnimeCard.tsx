@@ -12,6 +12,7 @@ import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver
 import { isTrackableAnime } from '@/lib/domain/trackability';
 import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
+import { seedClientAnimePreview } from '@/lib/cache/clientDataCache';
 import { Plus, Check, Loader2, Tv, Film, Calendar } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -103,7 +104,10 @@ export function AnimeCard({
       {/* Poster Media Section */}
       <Link
         href={detailHref}
-        onClick={() => fromSource && saveOriginSource(fromSource)}
+        onClick={() => {
+          seedClientAnimePreview(anime.id, anime);
+          if (fromSource) saveOriginSource(fromSource);
+        }}
         className="relative aspect-[3/4.2] w-full overflow-hidden block bg-[#0B0E17]"
         style={{ viewTransitionName: `anime-cover-${anime.id}` }}
       >

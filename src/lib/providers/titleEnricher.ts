@@ -17,7 +17,7 @@ async function fetchEnglishFromJikan(malId: number): Promise<string | null> {
   try {
     const res = await fetchWithTimeout(`${JIKAN_BASE_URL}/anime/${malId}`, {
       headers: { Accept: 'application/json' },
-      timeoutMs: 3000,
+      timeoutMs: 1400,
       retries: 0,
       label: 'Jikan'
     });
@@ -53,7 +53,7 @@ async function fetchEnglishFromKitsu(romajiTitle: string): Promise<string | null
       `${KITSU_BASE_URL}/anime?filter[text]=${encodeURIComponent(romajiTitle)}&page[limit]=3`,
       {
         headers: { Accept: 'application/vnd.api+json' },
-        timeoutMs: 3500,
+        timeoutMs: 1500,
         retries: 0,
         label: 'KitsuTitle'
       }
@@ -117,14 +117,12 @@ export async function enrichEnglishTitle(
     return work;
   }
 
-  // 2. Check Jikan (MAL ID) or Kitsu fallback
-  let resolvedEnglish: string | null = null;
-  if (work.externalIds.mal) {
-    resolvedEnglish = await fetchEnglishFromJikan(work.externalIds.mal);
-  }
-  if (!resolvedEnglish && work.titles.romaji) {
-    resolvedEnglish = await fetchEnglishFromKitsu(work.titles.romaji);
-  }
+  // 2. Check Jikan (MAL ID) and Kitsu fallback in parallel with bounded timeout
+  const [jikanTitle, kitsuTitle] = await Promise.all([
+    work.externalIds.mal ? fetchEnglishFromJikan(work.externalIds.mal) : Promise.resolve(null),
+    work.titles.romaji ? fetchEnglishFromKitsu(work.titles.romaji) : Promise.resolve(null)
+  ]);
+  const resolvedEnglish = jikanTitle || kitsuTitle;
 
   if (!resolvedEnglish) {
     return work;

@@ -25,6 +25,7 @@ import { MobileTabBar } from './MobileTabBar';
 import { useAiringAlerts } from '@/hooks/useAiringAlerts';
 import { getTimezoneDisplay } from '@/lib/domain/timezone';
 import { clearExploreRestoreFlag, clearScheduleRestoreFlag } from '@/lib/domain/navigationContext';
+import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import clsx from 'clsx';
 
@@ -198,6 +199,18 @@ export function Navbar() {
             {/* Search Launcher Button */}
             <button
               onClick={() => setIsSearchOpen(true)}
+              onMouseEnter={() => {
+                if (!getClientCached('search:trending:6', 5 * 60 * 1000)) {
+                  fetch('/api/anime/explore?category=trending&limit=6')
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((d) => {
+                      if (Array.isArray(d?.results) && d.results.length > 0) {
+                        setClientCached('search:trending:6', d.results);
+                      }
+                    })
+                    .catch(() => {});
+                }
+              }}
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-cyan-500/25 hover:border-cyan-400/50 text-slate-300 hover:text-white text-xs transition-colors duration-200 cursor-pointer shadow-inner group whitespace-nowrap shrink-0"
             >
               <Search className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform duration-200" />

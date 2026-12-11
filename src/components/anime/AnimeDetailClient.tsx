@@ -18,7 +18,8 @@ import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navi
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
 import { isTrackableAnime } from '@/lib/domain/trackability';
 import { isSafeHttpUrl } from '@/lib/security/validators';
-import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { getClientAnimePreview, getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
+import { useIsomorphicLayoutEffect } from '@/lib/hooks/useIsomorphicLayoutEffect';
 import { readClientLibrary, upsertClientTrack } from '@/lib/storage/clientVault';
 import {
   Calendar,
@@ -121,6 +122,31 @@ export function AnimeDetailClient({
     return () => window.removeEventListener('nimepulse:library-changed', syncLocalTracking);
   }, [animeId]);
 
+  // Synchronously hydrate cached detail or preview before first paint so clicks open instantly
+  useIsomorphicLayoutEffect(() => {
+    if (!animeId || initialAnime) return;
+    const cached = getClientCached<{ anime: AnimeWork; relations: AnimeRelation[]; episodes: EpisodeItem[] }>(
+      `anime:${animeId}`,
+      5 * 60 * 1000
+    );
+    if (cached?.anime) {
+      setAnime(cached.anime);
+      setFranchiseRelations(
+        cached.relations.length > 0 ? cached.relations : cached.anime.relations || []
+      );
+      setEpisodes(cached.episodes || []);
+      setIsLoading(false);
+      return;
+    }
+
+    const preview = getClientAnimePreview<AnimeWork>(animeId);
+    if (preview) {
+      setAnime(preview);
+      setFranchiseRelations(preview.relations || []);
+      setIsLoading(false);
+    }
+  }, [animeId, initialAnime]);
+
   const fetchAnimeData = useCallback(
     async (forceRefresh = false) => {
       if (!animeId) return;
@@ -139,19 +165,35 @@ export function AnimeDetailClient({
         );
         setEpisodes(cached.episodes || []);
         setIsLoading(false);
-      } else if (!initialAnime || forceRefresh) {
+      } else if (!initialAnime && !getClientAnimePreview(animeId)) {
+        setIsLoading(true);
+      } else if (forceRefresh) {
         setIsLoading(true);
       }
 
       try {
-        const res = await fetch(`/api/anime/${encodeURIComponent(animeId)}${forceRefresh ? '?refresh=1' : ''}`, {
-          cache: forceRefresh ? 'no-store' : 'default'
-        });
-        if (!res.ok) throw new Error('Not found');
-        const data = await res.json();
+        // Fire core detail and franchise relations in parallel instead of waterfalling them
+        const [detailRes, relRes] = await Promise.all([
+          fetch(`/api/anime/${encodeURIComponent(animeId)}${forceRefresh ? '?refresh=1' : ''}`, {
+            cache: forceRefresh ? 'no-store' : 'default'
+          }),
+          fetch(`/api/anime/${encodeURIComponent(animeId)}/relations${forceRefresh ? '?refresh=1' : ''}`)
+            .catch(() => null)
+        ]);
+
+        if (!detailRes.ok) throw new Error('Not found');
+        const [data, relData] = await Promise.all([
+          detailRes.json(),
+          relRes && relRes.ok ? relRes.json().catch(() => null) : Promise.resolve(null)
+        ]);
+
         setAnime(data.anime);
-        const baseRelations = data.anime?.relations || [];
-        setFranchiseRelations(baseRelations);
+        const expandedRelations =
+          Array.isArray(relData?.relations) && relData.relations.length > 0
+            ? relData.relations
+            : data.anime?.relations || [];
+        setFranchiseRelations(expandedRelations);
+
         const loadedEpisodes = data.episodes || [];
         setEpisodes(loadedEpisodes);
 
@@ -171,27 +213,10 @@ export function AnimeDetailClient({
         if (data.anime) {
           setClientCached(cacheKey, {
             anime: data.anime,
-            relations: baseRelations,
+            relations: expandedRelations,
             episodes: loadedEpisodes
           });
         }
-
-        // Expand multi-hop franchise relations (e.g. S1 -> S2 -> S3 + Movies)
-        fetch(`/api/anime/${encodeURIComponent(animeId)}/relations${forceRefresh ? '?refresh=1' : ''}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((relData) => {
-            if (Array.isArray(relData?.relations) && relData.relations.length > 0) {
-              setFranchiseRelations(relData.relations);
-              if (data.anime) {
-                setClientCached(cacheKey, {
-                  anime: data.anime,
-                  relations: relData.relations,
-                  episodes: loadedEpisodes
-                });
-              }
-            }
-          })
-          .catch(() => {});
       } catch (err) {
         console.error('Failed to load anime:', err);
       } finally {

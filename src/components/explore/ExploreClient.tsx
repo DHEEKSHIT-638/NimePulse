@@ -9,6 +9,7 @@ import { useSettings } from '@/components/providers/SettingsProvider';
 import { matchesFuzzyAnimeFilter } from '@/lib/domain/searchMatcher';
 import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { getClientTrackedIds } from '@/lib/storage/clientVault';
+import { useIsomorphicLayoutEffect } from '@/lib/hooks/useIsomorphicLayoutEffect';
 import {
   clearExploreRestoreFlag,
   peekExploreViewState,
@@ -107,14 +108,21 @@ export function ExploreClient({
   const pendingScrollYRef = useRef<number | null>(null);
   const skippedFirstFetchRef = useRef(initialResults.length > 0);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlQuery = params.get('q')?.trim();
     const saved = peekExploreViewState();
+    let effCat: ExploreCategory = 'trending';
+    let effGenre = 'ALL';
+    let effFormat = 'ALL';
+
     if (urlQuery) {
       setSearchFilter(urlQuery);
       window.history.replaceState(null, '', '/explore');
     } else if (saved && (params.get('restore') === '1' || saved.shouldRestore)) {
+      effCat = saved.category;
+      effGenre = saved.genre;
+      effFormat = saved.format;
       setActiveCategory(saved.category);
       setSelectedGenre(saved.genre);
       setSelectedFormat(saved.format);
@@ -133,6 +141,16 @@ export function ExploreClient({
         skippedFirstFetchRef.current = false;
       }
     }
+
+    const cachedResults = getClientCached<AnimeWork[]>(
+      `explore:${effCat}:${effGenre}:${effFormat}`,
+      5 * 60 * 1000
+    );
+    if (cachedResults && cachedResults.length > 0) {
+      setAnimeList(cachedResults);
+      setIsLoading(false);
+    }
+
     setHasRestoredInit(true);
   }, []);
 

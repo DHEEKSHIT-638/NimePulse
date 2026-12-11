@@ -18,6 +18,7 @@ import {
   saveRecentSearch
 } from '@/lib/domain/searchHistory';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
+import { getClientCached, seedClientAnimePreview, setClientCached } from '@/lib/cache/clientDataCache';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -61,18 +62,29 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     }
   }, [isOpen]);
 
-  // Fetch trending suggestions once when modal opens
+  // Fetch trending suggestions once when modal opens (hydrated immediately from client cache if warm)
   useEffect(() => {
     if (!isOpen || trending.length > 0) return;
+    const cachedTrending =
+      getClientCached<AnimeWork[]>('search:trending:6', 5 * 60 * 1000) ||
+      getClientCached<AnimeWork[]>('explore:trending:ALL:ALL', 5 * 60 * 1000);
+    if (cachedTrending && cachedTrending.length > 0) {
+      setTrending(cachedTrending.slice(0, 6));
+      return;
+    }
+
     fetch('/api/anime/explore?category=trending&limit=6')
       .then((res) => res.json())
       .then((data) => {
-        if (data.results) setTrending(data.results);
+        if (Array.isArray(data.results) && data.results.length > 0) {
+          setTrending(data.results);
+          setClientCached('search:trending:6', data.results);
+        }
       })
       .catch((err) => console.error('Failed to load trending search suggestions:', err));
   }, [isOpen, trending.length]);
 
-  // Debounced search with request cancellation
+  // Debounced search with instant client cache + request cancellation
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -84,10 +96,25 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
       return;
     }
 
+    const clientKey = `search:q:${trimmed.toLowerCase()}`;
+    const cachedSearch = getClientCached<{
+      results: AnimeWork[];
+      didYouMean: string | null;
+      autoCorrected: boolean;
+    }>(clientKey, 5 * 60 * 1000);
+
+    if (cachedSearch) {
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+      setResults(cachedSearch.results);
+      setDidYouMean(cachedSearch.didYouMean);
+      setAutoCorrected(cachedSearch.autoCorrected);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
 
     const timer = setTimeout(async () => {
-      // Abort previous in-flight request to prevent race conditions
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -99,9 +126,17 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
           signal: controller.signal
         });
         const data = await res.json();
-        setResults(data.results || []);
-        setDidYouMean(data.didYouMean || null);
-        setAutoCorrected(Boolean(data.autoCorrected));
+        const payload = {
+          results: (data.results || []) as AnimeWork[],
+          didYouMean: (data.didYouMean || null) as string | null,
+          autoCorrected: Boolean(data.autoCorrected)
+        };
+        setResults(payload.results);
+        setDidYouMean(payload.didYouMean);
+        setAutoCorrected(payload.autoCorrected);
+        if (payload.results.length > 0) {
+          setClientCached(clientKey, payload);
+        }
       } catch (err: unknown) {
         if (err instanceof Error && err.name !== 'AbortError') {
           console.error('Search failed:', err);
@@ -111,7 +146,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
           setIsLoading(false);
         }
       }
-    }, 260);
+    }, 140);
 
     return () => {
       clearTimeout(timer);
@@ -327,6 +362,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                   <Link
                     href={`/anime/${anime.id}`}
                     onClick={() => {
+                      seedClientAnimePreview(anime.id, anime);
                       recordActiveSearch(
                         query.trim().length >= 2
                           ? autoCorrected && didYouMean

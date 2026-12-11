@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
@@ -12,22 +13,22 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-async function loadInitialAnime(id: string) {
+const loadInitialAnime = cache(async (id: string) => {
   if (!isValidAnimeId(id)) return null;
   const db = getDatabase();
   const cached = db.anime.get(id);
   if (cached) return cached;
   try {
     const aggregator = getProviderAggregator();
-    // Bound metadata/SSR lookup so route transitions never hang on slow upstream calls
+    // Hits Upstash Redis in ~20ms if warm; bound cold SSR fallback to 350ms so navigation never stalls
     return await Promise.race([
       aggregator.getById(id),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200))
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 350))
     ]);
   } catch {
     return null;
   }
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;

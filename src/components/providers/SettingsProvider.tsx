@@ -5,6 +5,8 @@ import { UserSettings } from '@/lib/types/library';
 import { TitleLanguagePreference } from '@/lib/types/anime';
 import { AuthModal, AuthUserSummary } from '@/components/auth/AuthModal';
 import { replaceAllRecentSearches } from '@/lib/domain/searchHistory';
+import { getClientCached, invalidateClientCache, setClientCached } from '@/lib/cache/clientDataCache';
+import { useIsomorphicLayoutEffect } from '@/lib/hooks/useIsomorphicLayoutEffect';
 
 export type StorageDurabilityMode = 'cloud-kv' | 'serverless-tmp' | 'local-disk';
 
@@ -57,6 +59,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(data.user || null);
       if (data.shareId) setShareId(data.shareId);
       if (data.storageMode) setStorageMode(data.storageMode);
+      setClientCached('ctx:auth', {
+        user: data.user || null,
+        shareId: data.shareId || '',
+        storageMode: data.storageMode || 'local-disk'
+      });
       if (data.authenticated && Array.isArray(data.searchHistory) && data.searchHistory.length > 0) {
         replaceAllRecentSearches(data.searchHistory);
       }
@@ -72,6 +79,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       if (data.settings) {
         setSettings(data.settings);
+        setClientCached('ctx:settings', data.settings);
       }
     } catch {
       // Ignore background fetch error
@@ -80,9 +88,27 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Hydrate cached settings & session summary before first paint so timezone/account UI doesn't flash
+  useIsomorphicLayoutEffect(() => {
+    const cachedSettings = getClientCached<UserSettings>('ctx:settings', 10 * 60 * 1000);
+    if (cachedSettings) {
+      setSettings(cachedSettings);
+      setIsLoaded(true);
+    }
+    const cachedAuth = getClientCached<{
+      user: AuthUserSummary | null;
+      shareId: string;
+      storageMode: StorageDurabilityMode;
+    }>('ctx:auth', 5 * 60 * 1000);
+    if (cachedAuth) {
+      setAuthUser(cachedAuth.user);
+      if (cachedAuth.shareId) setShareId(cachedAuth.shareId);
+      if (cachedAuth.storageMode) setStorageMode(cachedAuth.storageMode);
+    }
+  }, []);
+
   useEffect(() => {
-    refreshSettings();
-    refreshAuth();
+    void Promise.all([refreshSettings(), refreshAuth()]);
   }, [refreshSettings, refreshAuth]);
 
   const updateSettings = useCallback(async (patch: Partial<UserSettings>): Promise<UserSettings | null> => {
@@ -114,6 +140,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       setAuthUser(null);
+      invalidateClientCache('ctx:');
       await Promise.all([refreshAuth(), refreshSettings()]);
       window.dispatchEvent(new CustomEvent('nimepulse:refresh'));
     } catch {

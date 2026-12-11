@@ -35,7 +35,7 @@ export async function GET(
   const aggregator = getProviderAggregator();
 
   try {
-    // 1. Try local database first
+    // 1. Check local DB snapshot
     let anime = db.anime.get(id);
 
     const updatedMs = anime?.updatedAt ? Date.parse(anime.updatedAt) : 0;
@@ -48,31 +48,33 @@ export async function GET(
       Boolean(anime.bannerImage && isBrokenMockImageUrl(anime.bannerImage)) ||
       !anime.titles?.english;
 
-    // 2. If missing or stale/broken, fetch fresh live data from aggregator
-    if (isStale) {
-      const fresh = await aggregator.getById(id, forceRefresh);
-      if (fresh) {
-        anime = fresh;
-        db.anime.upsert(fresh);
-      }
+    let episodes = db.episodes.getByAnime(id);
+    const needsEpisodeRefresh =
+      forceRefresh ||
+      isStale ||
+      episodes.length === 0 ||
+      (anime ? isIncompleteEpisodeList(episodes, anime) : true);
+
+    // 2. Parallelize anime metadata and episodes fetches instead of waiting sequentially
+    const [freshAnime, freshEpisodes] = await Promise.all([
+      isStale ? aggregator.getById(id, forceRefresh) : Promise.resolve(anime),
+      needsEpisodeRefresh
+        ? aggregator.getEpisodes(id, forceRefresh, !isStale && anime ? anime : undefined)
+        : Promise.resolve(episodes)
+    ]);
+
+    if (isStale && freshAnime) {
+      anime = freshAnime;
+      db.anime.upsert(freshAnime);
     }
 
     if (!anime) {
       return NextResponse.json({ error: 'Anime not found' }, { status: 404 });
     }
 
-    // Fetch or reconcile episodes when stale, missing, mock-poisoned, or incomplete
-    let episodes = db.episodes.getByAnime(anime.id);
-    const needsEpisodeRefresh =
-      forceRefresh ||
-      isStale ||
-      episodes.length === 0 ||
-      isIncompleteEpisodeList(episodes, anime);
-
     if (needsEpisodeRefresh) {
-      const freshEpisodes = await aggregator.getEpisodes(anime.id, forceRefresh, anime);
       if (freshEpisodes.length > 0) {
-        episodes = freshEpisodes;
+        episodes = reconcileEpisodes(anime, freshEpisodes);
         db.episodes.upsertMany(anime.id, episodes);
       } else {
         episodes = reconcileEpisodes(anime, episodes);

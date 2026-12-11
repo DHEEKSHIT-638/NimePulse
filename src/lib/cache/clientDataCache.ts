@@ -6,6 +6,21 @@ interface ClientCacheEntry<T> {
 const memoryCache = new Map<string, ClientCacheEntry<unknown>>();
 const SESSION_PREFIX = 'nimepulse:cache:';
 
+/**
+ * Stores a lightweight snapshot under `anime:preview:<id>` when clicking a card
+ * so the detail page opens immediately with cover, title, and metadata at 0ms
+ * while full synopsis and episode schedules hydrate asynchronously.
+ */
+export function seedClientAnimePreview<T>(animeId: string, preview: T): void {
+  if (!animeId) return;
+  setClientCached(`anime:preview:${animeId}`, preview);
+}
+
+export function getClientAnimePreview<T>(animeId: string): T | null {
+  if (!animeId) return null;
+  return getClientCached<T>(`anime:preview:${animeId}`, 30 * 60 * 1000);
+}
+
 export function getClientCached<T>(key: string, maxAgeMs = 10 * 60 * 1000): T | null {
   if (typeof window === 'undefined') return null;
 
