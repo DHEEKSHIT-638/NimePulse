@@ -14,6 +14,7 @@ import { ImportExportModal } from '@/components/library/ImportExportModal';
 import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { matchesFuzzyAnimeFilter } from '@/lib/domain/searchMatcher';
 import {
   mergeAndHealLibrary,
   readClientLibrary,
@@ -31,12 +32,14 @@ import {
   CheckCircle2,
   Tv,
   Sparkles,
-  Radio
+  Radio,
+  Cloud,
+  LogIn
 } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function LibraryPage() {
-  const { titleLanguage } = useSettings();
+  const { titleLanguage, authUser, shareId: contextShareId, openAuthModal } = useSettings();
   const [library, setLibrary] = useState<UserTrackingRecord[]>([]);
   const [activeTab, setActiveTab] = useState<UserTrackingStatus | 'ALL'>('ALL');
   const [searchFilter, setSearchFilter] = useState('');
@@ -45,7 +48,7 @@ export default function LibraryPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [userId, setUserId] = useState<string>('');
+  const [shareId, setShareId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchLibrary = useCallback(async () => {
@@ -61,7 +64,7 @@ export default function LibraryPage() {
       const serverRecords: UserTrackingRecord[] = data.library || [];
       const { merged, missingOnServer } = mergeAndHealLibrary(serverRecords);
       setLibrary(merged);
-      if (data.userId) setUserId(data.userId);
+      if (data.shareId) setShareId(data.shareId);
 
       // Re-seed serverless /tmp container cleanly if cold start cleared server records
       if (missingOnServer.length > 0) {
@@ -117,7 +120,7 @@ export default function LibraryPage() {
     setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? optimistic : r)));
 
     try {
-      const res = await fetch(`/api/library/${record.animeId}`, {
+      const res = await fetch(`/api/library/${encodeURIComponent(record.animeId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ episodesWatched: nextCount })
@@ -144,12 +147,8 @@ export default function LibraryPage() {
   // Filtered & sorted
   const filtered = library.filter((r) => {
     if (activeTab !== 'ALL' && r.status !== activeTab) return false;
-    if (searchFilter) {
-      const q = searchFilter.toLowerCase();
-      const display = r.anime ? resolveDisplayTitle(r.anime, titleLanguage).toLowerCase() : '';
-      const title = r.anime?.canonicalTitle.toLowerCase() || '';
-      const romaji = r.anime?.titles.romaji.toLowerCase() || '';
-      return display.includes(q) || title.includes(q) || romaji.includes(q);
+    if (searchFilter.trim() && r.anime) {
+      return matchesFuzzyAnimeFilter(r.anime, searchFilter);
     }
     return true;
   });
@@ -220,6 +219,26 @@ export default function LibraryPage() {
           </button>
         </div>
       </div>
+
+      {/* Guest Progress Persistence Banner */}
+      {!authUser && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-cyan-950/40 to-indigo-950/50 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <Cloud className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <p className="text-xs text-slate-200 font-space leading-relaxed">
+              <strong className="text-white">Protect your progress:</strong> Sign in or create a free account so clearing browser cookies or uninstalling the app never wipes your watchlist or search history.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openAuthModal('register')}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-space font-semibold shrink-0 cursor-pointer shadow-md"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Sign In / Save</span>
+          </button>
+        </div>
+      )}
 
       {/* Holographic Telemetry Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -356,7 +375,7 @@ export default function LibraryPage() {
                 className="holographic-card card-enter rounded-2xl p-4 border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-colors duration-200"
               >
                 {/* Poster & Title Details */}
-                <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1 w-full">
                   <Link href={`/anime/${anime.id}?from=library`} className="shrink-0 relative overflow-hidden rounded-xl group/poster">
                     <AnimeImage
                       coverImage={anime.coverImage}
@@ -369,7 +388,7 @@ export default function LibraryPage() {
                   </Link>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/75 text-indigo-300 border border-indigo-500/40">
                         {record.status}
                       </span>
@@ -389,11 +408,12 @@ export default function LibraryPage() {
                       <CertaintyPill certainty={anime.episodeCountCertainty} />
                     </div>
 
-                    <Link href={`/anime/${anime.id}?from=library`} className="block">
+                    <Link href={`/anime/${anime.id}?from=library`} className="block w-full min-w-0">
                       <TruncatedTitle
                         as="h3"
+                        lines={2}
                         text={displayTitle}
-                        className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors"
+                        className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors leading-snug"
                       />
                       {subTitle && (
                         <p className="text-[11px] text-slate-400 truncate font-mono-numbers">
@@ -503,7 +523,7 @@ export default function LibraryPage() {
       <ShareLibraryModal
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
-        userId={userId}
+        userId={shareId || contextShareId}
         totalTracked={totalTracked}
       />
     </div>

@@ -26,6 +26,11 @@ export function PwaRegister() {
         });
     }
 
+    // Request persistent browser storage so OS doesn't evict local library under storage pressure
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
     // 2. Listen for mobile PWA install prompt (Android Chrome, Samsung Internet, etc.)
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();

@@ -2,12 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { buildWeeklyScheduleData } from '@/lib/domain/scheduleService';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { isValidTimezone, safeErrorMessage } from '@/lib/security/validators';
 
 export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`schedule:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 90
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { searchParams } = new URL(request.url);
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
+  if (!isNew) {
+    await db.hydrateUserFromCloud(userId);
+  }
   const settings = db.settings.get(userId);
 
   const requestedTz = searchParams.get('timezone');
@@ -27,11 +39,11 @@ export async function GET(request: NextRequest) {
 
     const res = NextResponse.json(payload, {
       headers: {
-        'Cache-Control': 'no-store'
+        'Cache-Control': 'private, no-store'
       }
     });
 
-    return isNew ? attachSessionCookie(res, userId) : res;
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/schedule] Error:', error);
     return NextResponse.json(

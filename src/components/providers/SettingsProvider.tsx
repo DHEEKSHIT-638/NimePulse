@@ -3,14 +3,24 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserSettings } from '@/lib/types/library';
 import { TitleLanguagePreference } from '@/lib/types/anime';
+import { AuthModal, AuthUserSummary } from '@/components/auth/AuthModal';
+import { replaceAllRecentSearches } from '@/lib/domain/searchHistory';
+
+export type StorageDurabilityMode = 'cloud-kv' | 'serverless-tmp' | 'local-disk';
 
 interface SettingsContextValue {
   settings: UserSettings | null;
   titleLanguage: TitleLanguagePreference;
   timezone: string;
   isLoaded: boolean;
+  authUser: AuthUserSummary | null;
+  shareId: string;
+  storageMode: StorageDurabilityMode;
   refreshSettings: () => Promise<void>;
+  refreshAuth: () => Promise<void>;
   updateSettings: (patch: Partial<UserSettings>) => Promise<UserSettings | null>;
+  openAuthModal: (mode?: 'login' | 'register') => void;
+  logout: () => Promise<void>;
 }
 
 const DEFAULT_FALLBACK_TIMEZONE = 'UTC';
@@ -20,13 +30,40 @@ const SettingsContext = createContext<SettingsContextValue>({
   titleLanguage: 'english',
   timezone: DEFAULT_FALLBACK_TIMEZONE,
   isLoaded: false,
+  authUser: null,
+  shareId: '',
+  storageMode: 'local-disk',
   refreshSettings: async () => {},
-  updateSettings: async () => null
+  refreshAuth: async () => {},
+  updateSettings: async () => null,
+  openAuthModal: () => {},
+  logout: async () => {}
 });
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [shareId, setShareId] = useState<string>('');
+  const [storageMode, setStorageMode] = useState<StorageDurabilityMode>('local-disk');
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+
+  const refreshAuth = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      setAuthUser(data.user || null);
+      if (data.shareId) setShareId(data.shareId);
+      if (data.storageMode) setStorageMode(data.storageMode);
+      if (data.authenticated && Array.isArray(data.searchHistory) && data.searchHistory.length > 0) {
+        replaceAllRecentSearches(data.searchHistory);
+      }
+    } catch {
+      // Ignore background auth check error
+    }
+  }, []);
 
   const refreshSettings = useCallback(async () => {
     try {
@@ -45,7 +82,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshSettings();
-  }, [refreshSettings]);
+    refreshAuth();
+  }, [refreshSettings, refreshAuth]);
 
   const updateSettings = useCallback(async (patch: Partial<UserSettings>): Promise<UserSettings | null> => {
     try {
@@ -67,6 +105,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
+    setAuthMode(mode);
+    setIsAuthOpen(true);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      setAuthUser(null);
+      await Promise.all([refreshAuth(), refreshSettings()]);
+      window.dispatchEvent(new CustomEvent('nimepulse:refresh'));
+    } catch {
+      // Ignore
+    }
+  }, [refreshAuth, refreshSettings]);
+
   const titleLanguage: TitleLanguagePreference = settings?.titleLanguage || 'english';
   const timezone = settings?.preferredTimezone || DEFAULT_FALLBACK_TIMEZONE;
 
@@ -77,11 +131,28 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         titleLanguage,
         timezone,
         isLoaded,
+        authUser,
+        shareId,
+        storageMode,
         refreshSettings,
-        updateSettings
+        refreshAuth,
+        updateSettings,
+        openAuthModal,
+        logout
       }}
     >
       {children}
+      <AuthModal
+        isOpen={isAuthOpen}
+        initialMode={authMode}
+        onClose={() => setIsAuthOpen(false)}
+        onSuccess={({ user, storageMode: nextMode }) => {
+          setAuthUser(user);
+          setShareId(user.shareId);
+          setStorageMode(nextMode);
+          refreshSettings();
+        }}
+      />
     </SettingsContext.Provider>
   );
 }

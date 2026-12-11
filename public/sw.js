@@ -120,7 +120,11 @@ self.addEventListener('push', (event) => {
 // Notification click event handler (opens app directly on mobile device)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/schedule';
+  const rawUrl = event.notification.data && event.notification.data.url;
+  const targetUrl =
+    typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')
+      ? rawUrl
+      : '/schedule';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

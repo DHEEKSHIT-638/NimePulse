@@ -118,6 +118,14 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     };
   }, [query]);
 
+  const syncHistoryToServer = (nextList: string[]) => {
+    fetch('/api/history', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ history: nextList })
+    }).catch(() => {});
+  };
+
   const handleQuickAdd = async (anime: AnimeWork) => {
     setAddingId(anime.id);
     try {
@@ -135,9 +143,10 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
         if (data?.record) {
           upsertClientTrack(data.record, anime);
         }
-        if (query.trim().length >= 2) {
-          setRecentSearches(saveRecentSearch(query));
-        }
+        recordActiveSearch(
+          autoCorrected && didYouMean ? didYouMean : query,
+          autoCorrected && didYouMean ? [query] : []
+        );
         setAddedIds((prev) => new Set(prev).add(anime.id));
         onAddedToLibrary?.();
       }
@@ -148,10 +157,12 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
     }
   };
 
-  const recordActiveSearch = (override?: string) => {
+  const recordActiveSearch = (override?: string, extraRemove: string[] = []) => {
     const term = (override ?? query).trim();
     if (term.length >= 2) {
-      setRecentSearches(saveRecentSearch(term));
+      const next = saveRecentSearch(term, extraRemove);
+      setRecentSearches(next);
+      syncHistoryToServer(next);
     }
   };
 
@@ -181,7 +192,10 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && query.trim().length >= 2) {
-                recordActiveSearch();
+                recordActiveSearch(
+                  autoCorrected && didYouMean ? didYouMean : query,
+                  autoCorrected && didYouMean ? [query] : []
+                );
               }
             }}
             placeholder="Search anime by title, English, Romaji, or synonyms..."
@@ -225,7 +239,11 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                 </div>
                 <button
                   type="button"
-                  onClick={() => setRecentSearches(clearRecentSearches())}
+                  onClick={() => {
+                    const next = clearRecentSearches();
+                    setRecentSearches(next);
+                    syncHistoryToServer(next);
+                  }}
                   className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -242,7 +260,9 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                       type="button"
                       onClick={() => {
                         setQuery(term);
-                        setRecentSearches(saveRecentSearch(term));
+                        const next = saveRecentSearch(term);
+                        setRecentSearches(next);
+                        syncHistoryToServer(next);
                         inputRef.current?.focus();
                       }}
                       className="text-xs font-space text-slate-200 hover:text-white cursor-pointer max-w-[180px] truncate"
@@ -252,7 +272,11 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                     <button
                       type="button"
                       aria-label={`Remove ${term} from recent searches`}
-                      onClick={() => setRecentSearches(removeRecentSearch(term))}
+                      onClick={() => {
+                        const next = removeRecentSearch(term);
+                        setRecentSearches(next);
+                        syncHistoryToServer(next);
+                      }}
                       className="p-0.5 rounded-md text-slate-500 hover:text-rose-300 hover:bg-white/[0.06] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
@@ -298,24 +322,31 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
               return (
                 <div
                   key={anime.id}
-                  className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/45 flex items-center justify-between gap-3 transition-colors duration-200 group"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-cyan-500/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors duration-200 group overflow-hidden"
                 >
                   <Link
                     href={`/anime/${anime.id}`}
                     onClick={() => {
-                      recordActiveSearch(query.trim().length >= 2 ? query : displayTitle);
+                      recordActiveSearch(
+                        query.trim().length >= 2
+                          ? autoCorrected && didYouMean
+                            ? didYouMean
+                            : query
+                          : displayTitle,
+                        autoCorrected && didYouMean ? [query] : []
+                      );
                       onClose();
                     }}
-                    className="flex items-center gap-3.5 min-w-0 flex-1"
+                    className="flex items-center gap-3.5 min-w-0 flex-1 w-full"
                   >
                     <AnimeImage
                       coverImage={anime.coverImage}
                       alt={displayTitle}
                       accentColor={anime.coverImage?.color}
-                      className="w-12 h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform duration-200"
+                      className="w-14 h-20 sm:w-12 sm:h-16 object-cover rounded-xl shrink-0 border border-white/10 shadow-md group-hover:scale-105 transition-transform duration-200"
                     />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-medium bg-white/[0.05] border border-white/10 text-slate-300">
                           {anime.format === 'MOVIE' ? (
                             <Film className="w-3 h-3 text-rose-400" />
@@ -338,8 +369,9 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                       </div>
                       <TruncatedTitle
                         as="h3"
+                        lines={2}
                         text={displayTitle}
-                        className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors"
+                        className="text-sm font-space font-bold text-white group-hover:text-cyan-300 transition-colors leading-snug"
                       />
                       {subTitle && (
                         <p className="text-xs text-slate-400 truncate font-space">
@@ -350,7 +382,7 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                   </Link>
 
                   {/* Quick Actions: Seasons + Track (when airing/upcoming) */}
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.06]">
                     <RelationsTriggerButton
                       animeId={anime.id}
                       animeTitle={anime.canonicalTitle}
@@ -360,7 +392,17 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
                       initialRelations={anime.relations}
                       label="Seasons"
                       compact
-                      onNavigate={onClose}
+                      onNavigate={() => {
+                        recordActiveSearch(
+                          query.trim().length >= 2
+                            ? autoCorrected && didYouMean
+                              ? didYouMean
+                              : query
+                            : displayTitle,
+                          autoCorrected && didYouMean ? [query] : []
+                        );
+                        onClose();
+                      }}
                     />
 
                     {isTrackableAnime(anime.status) ? (

@@ -15,7 +15,9 @@ import {
   Menu,
   X,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  UserCheck,
+  LogIn
 } from 'lucide-react';
 import { SearchModal } from '../search/SearchModal';
 import { NotificationDrawer } from '../notifications/NotificationDrawer';
@@ -29,7 +31,7 @@ import clsx from 'clsx';
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { timezone, refreshSettings } = useSettings();
+  const { timezone, refreshSettings, authUser, openAuthModal } = useSettings();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -242,6 +244,32 @@ export function Navbar() {
               )}
             </button>
 
+            {/* Account / Cloud Sync Trigger */}
+            <button
+              type="button"
+              onClick={() => openAuthModal('login')}
+              title={authUser ? `Signed in as @${authUser.username}` : 'Sign in or create account to save progress'}
+              aria-label={authUser ? `Account @${authUser.username}` : 'Sign in or create account'}
+              className={clsx(
+                'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-space font-semibold transition-colors duration-200 cursor-pointer shrink-0',
+                authUser
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/60'
+                  : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-400/40 text-indigo-200 hover:text-white'
+              )}
+            >
+              {authUser ? (
+                <>
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="max-w-[90px] truncate">@{authUser.username}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Sign In</span>
+                </>
+              )}
+            </button>
+
             {/* Settings */}
             <Link
               href="/settings"
@@ -309,6 +337,31 @@ export function Navbar() {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                openAuthModal('login');
+              }}
+              className={clsx(
+                'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-space font-medium transition-colors border cursor-pointer',
+                authUser
+                  ? 'bg-emerald-950/50 border-emerald-500/35 text-emerald-200'
+                  : 'bg-indigo-600/20 border-indigo-400/35 text-indigo-200 hover:bg-indigo-600/30'
+              )}
+            >
+              {authUser ? (
+                <>
+                  <UserCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Account: @{authUser.username}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4 text-cyan-400" />
+                  <span>Sign In / Save Progress</span>
+                </>
+              )}
+            </button>
           </div>
         )}
       </header>

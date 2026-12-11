@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { attachSessionCookie, getOrCreateUserId } from '@/lib/auth/session';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
-import { safeErrorMessage } from '@/lib/security/validators';
+import {
+  readSafeJsonBody,
+  safeErrorMessage,
+  verifySameOrigin
+} from '@/lib/security/validators';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,15 +23,23 @@ export async function GET(request: NextRequest) {
   try {
     const { userId, isNew } = getOrCreateUserId(request);
     const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
     const recoveryKey = db.vaults.getOrCreateKey(userId);
+    const shareId = db.shares.getOrCreateShareId(userId);
     const trackedCount = db.library.getAll(userId).length;
+    await db.syncUserToCloud(userId);
 
-    const res = NextResponse.json({
-      recoveryKey,
-      trackedCount,
-      userId
-    });
-    return isNew ? attachSessionCookie(res, userId) : res;
+    const res = NextResponse.json(
+      {
+        recoveryKey,
+        trackedCount,
+        shareId
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/session/recovery] GET Error:', error);
     return NextResponse.json(
@@ -38,6 +50,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
   const ip = getClientIp(request);
   const limit = checkRateLimit(`session:recovery:post:${ip}`, {
     windowMs: 60_000,
@@ -47,23 +63,36 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(limit.retryAfterSec, 'Too many recovery attempts. Please wait a minute.');
   }
 
+  const parsed = await readSafeJsonBody(request, 4_096);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
-    const body = await request.json().catch(() => ({}));
+    const body = parsed.data;
     const db = getDatabase();
 
-    if (body?.action === 'rotate') {
-      const { userId } = getOrCreateUserId(request);
+    if (body.action === 'rotate') {
+      const { userId, isNew } = getOrCreateUserId(request);
+      if (!isNew) {
+        await db.hydrateUserFromCloud(userId);
+      }
+      const previousKey = db.getRawData().userVaultKeys?.[userId] || null;
       const nextKey = db.vaults.rotateKey(userId);
-      const res = NextResponse.json({
-        success: true,
-        action: 'rotated',
-        recoveryKey: nextKey,
-        trackedCount: db.library.getAll(userId).length
-      });
-      return attachSessionCookie(res, userId);
+      await db.syncUserToCloud(userId, previousKey);
+      const res = NextResponse.json(
+        {
+          success: true,
+          action: 'rotated',
+          recoveryKey: nextKey,
+          trackedCount: db.library.getAll(userId).length
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return attachSessionCookie(res, userId, request);
     }
 
-    const token = typeof body?.recoveryKey === 'string' ? body.recoveryKey.trim() : '';
+    const token = typeof body.recoveryKey === 'string' ? body.recoveryKey.trim() : '';
     if (!db.vaults.isValidKeyFormat(token)) {
       return NextResponse.json(
         { error: 'Invalid recovery key format. Keys start with np_vault_.' },
@@ -71,7 +100,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const recoveredUserId = db.vaults.resolveUserId(token);
+    const recoveredUserId = await db.resolveVaultFromCloud(token);
     if (!recoveredUserId) {
       return NextResponse.json(
         { error: 'Recovery key was not recognized or has been rotated.' },
@@ -80,15 +109,19 @@ export async function POST(request: NextRequest) {
     }
 
     const trackedCount = db.library.getAll(recoveredUserId).length;
-    const res = NextResponse.json({
-      success: true,
-      action: 'restored',
-      restoredUserId: recoveredUserId,
-      trackedCount,
-      recoveryKey: token
-    });
+    const shareId = db.shares.getOrCreateShareId(recoveredUserId);
+    const res = NextResponse.json(
+      {
+        success: true,
+        action: 'restored',
+        shareId,
+        trackedCount,
+        recoveryKey: token
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
 
-    return attachSessionCookie(res, recoveredUserId);
+    return attachSessionCookie(res, recoveredUserId, request);
   } catch (error: unknown) {
     console.error('[API /api/session/recovery] POST Error:', error);
     return NextResponse.json(

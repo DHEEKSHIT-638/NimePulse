@@ -5,12 +5,44 @@ export function normalizeSearchTerm(raw: string): string {
   return raw.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
-export function addSearchTermToHistory(existing: string[], rawTerm: string): string[] {
-  const clean = normalizeSearchTerm(rawTerm);
-  if (clean.length < 2) return existing;
+export function canonicalSearchKey(raw: string): string {
+  return normalizeSearchTerm(raw).toLowerCase();
+}
 
-  const lower = clean.toLowerCase();
-  const deduped = existing.filter((item) => item.toLowerCase() !== lower);
+export function dedupeHistoryList(items: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of items) {
+    const clean = normalizeSearchTerm(item);
+    if (clean.length < 2) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= MAX_HISTORY_ITEMS) break;
+  }
+
+  return result;
+}
+
+export function addSearchTermToHistory(
+  existing: string[],
+  rawTerm: string,
+  extraRemoveTerms: string[] = []
+): string[] {
+  const clean = normalizeSearchTerm(rawTerm);
+  if (clean.length < 2) return dedupeHistoryList(existing);
+
+  const removeKeys = new Set<string>([clean.toLowerCase()]);
+  for (const extra of extraRemoveTerms) {
+    const extraKey = canonicalSearchKey(extra);
+    if (extraKey.length >= 2) removeKeys.add(extraKey);
+  }
+
+  const deduped = dedupeHistoryList(existing).filter(
+    (item) => !removeKeys.has(item.toLowerCase())
+  );
   return [clean, ...deduped].slice(0, MAX_HISTORY_ITEMS);
 }
 
@@ -21,19 +53,25 @@ export function loadRecentSearches(): string[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((v): v is string => typeof v === 'string')
-      .map(normalizeSearchTerm)
-      .filter((v) => v.length >= 2)
-      .slice(0, MAX_HISTORY_ITEMS);
+    const rawStrings = parsed.filter((v): v is string => typeof v === 'string');
+    const deduped = dedupeHistoryList(rawStrings);
+    // Heal legacy duplicate entries in storage immediately
+    if (deduped.length !== rawStrings.length || deduped.some((val, i) => val !== rawStrings[i])) {
+      try {
+        window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(deduped));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    return deduped;
   } catch {
     return [];
   }
 }
 
-export function saveRecentSearch(rawTerm: string): string[] {
+export function saveRecentSearch(rawTerm: string, extraRemoveTerms: string[] = []): string[] {
   if (typeof window === 'undefined') return [];
-  const next = addSearchTermToHistory(loadRecentSearches(), rawTerm);
+  const next = addSearchTermToHistory(loadRecentSearches(), rawTerm, extraRemoveTerms);
   try {
     window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
   } catch {
@@ -42,9 +80,21 @@ export function saveRecentSearch(rawTerm: string): string[] {
   return next;
 }
 
+export function replaceAllRecentSearches(items: string[]): string[] {
+  const deduped = dedupeHistoryList(items);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(deduped));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return deduped;
+}
+
 export function removeRecentSearch(rawTerm: string): string[] {
   if (typeof window === 'undefined') return [];
-  const lower = rawTerm.trim().toLowerCase();
+  const lower = canonicalSearchKey(rawTerm);
   const next = loadRecentSearches().filter((item) => item.toLowerCase() !== lower);
   try {
     window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));

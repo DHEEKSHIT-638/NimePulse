@@ -54,7 +54,7 @@ export function EditTrackModal({
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const res = await fetch(`/api/library/${record.animeId}`, {
+      const res = await fetch(`/api/library/${encodeURIComponent(record.animeId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -87,7 +87,7 @@ export function EditTrackModal({
 
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/library/${record.animeId}`, {
+      const res = await fetch(`/api/library/${encodeURIComponent(record.animeId)}`, {
         method: 'DELETE'
       });
       if (res.ok) {

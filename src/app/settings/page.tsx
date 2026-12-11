@@ -17,13 +17,26 @@ import {
   KeyRound,
   Copy,
   RotateCw,
-  ShieldCheck
+  ShieldCheck,
+  Cloud,
+  LogIn,
+  LogOut,
+  UserCheck,
+  UserPlus
 } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { settings: contextSettings, updateSettings: updateGlobalSettings, refreshSettings } = useSettings();
+  const {
+    settings: contextSettings,
+    updateSettings: updateGlobalSettings,
+    refreshSettings,
+    authUser,
+    storageMode,
+    openAuthModal,
+    logout
+  } = useSettings();
   const [settings, setSettings] = useState<UserSettings | null>(contextSettings);
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -421,7 +434,103 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* 5. Vault Identity & Cross-Browser Sync Key */}
+        {/* 5. Account Login & Cloud Persistence */}
+        <div className="glass-panel p-6 rounded-3xl border border-cyan-500/25 space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
+              <Cloud className="w-5 h-5 text-cyan-400 shrink-0" />
+              <div>
+                <h3>Account &amp; Cross-Device Cloud Sync</h3>
+                <p className="text-xs text-slate-400 font-space font-normal mt-0.5">
+                  Sign in with a username &amp; password so clearing cookies or reinstalling the app never erases your library or search history.
+                </p>
+              </div>
+            </div>
+            <span
+              className={clsx(
+                'inline-flex items-center gap-1.5 text-[11px] font-mono-numbers px-2.5 py-1 rounded-lg self-start border shrink-0',
+                storageMode === 'cloud-kv'
+                  ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+                  : storageMode === 'local-disk'
+                  ? 'text-cyan-300 bg-cyan-500/10 border-cyan-500/25'
+                  : 'text-amber-300 bg-amber-500/10 border-amber-500/30'
+              )}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {storageMode === 'cloud-kv'
+                ? 'Cloud KV Sync Active'
+                : storageMode === 'local-disk'
+                ? 'Local Persistent Store'
+                : 'Serverless Ephemeral Store'}
+            </span>
+          </div>
+
+          {authUser ? (
+            <div className="p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-space font-bold text-white truncate">
+                    Signed in as @{authUser.username}
+                  </div>
+                  <div className="text-xs text-emerald-300/85 font-space">
+                    Your library ({trackedCount} tracked), preferences, and search history are linked to this account.
+                  </div>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<LogOut className="w-3.5 h-3.5 text-rose-400" />}
+                onClick={logout}
+              >
+                Sign Out
+              </Button>
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-xs font-space font-bold text-white">
+                  Currently in Guest Session
+                </div>
+                <p className="text-xs text-slate-400 font-space leading-relaxed">
+                  Create an account or sign in to automatically merge your current watchlist and access it from any browser or phone.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon={<LogIn className="w-3.5 h-3.5 text-cyan-400" />}
+                  onClick={() => openAuthModal('login')}
+                >
+                  Sign In
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={<UserPlus className="w-3.5 h-3.5" />}
+                  onClick={() => openAuthModal('register')}
+                >
+                  Create Account
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {storageMode === 'serverless-tmp' && (
+            <p className="text-[11px] text-amber-300/90 font-space leading-relaxed bg-amber-950/30 border border-amber-500/25 rounded-xl px-3 py-2">
+              Note: This serverless deployment has no external KV database configured yet, so server memory resets on cold restarts. Connect <code className="font-mono">KV_REST_API_URL</code> + <code className="font-mono">KV_REST_API_TOKEN</code> (Upstash/Vercel KV) for permanent cross-redeploy cloud sync, or keep a JSON backup in Library.
+            </p>
+          )}
+        </div>
+
+        {/* 6. Vault Identity & Cross-Browser Sync Key */}
         <div className="glass-panel p-6 rounded-3xl border border-white/[0.08] space-y-4 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-white font-syne font-bold text-base">
@@ -442,7 +551,7 @@ export default function SettingsPage() {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div
               data-testid="vault-recovery-key"
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/[0.1] text-xs sm:text-sm font-mono-numbers text-cyan-200 select-all truncate"
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/[0.1] text-xs sm:text-sm font-mono-numbers text-cyan-200 select-all break-all sm:truncate"
             >
               {recoveryKey || 'Generating vault key...'}
             </div>

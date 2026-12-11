@@ -48,7 +48,7 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
     const fetchShared = async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`/api/share/${userId}`);
+        const res = await fetch(`/api/share/${encodeURIComponent(userId)}`);
         if (!res.ok) throw new Error('Shared library not found');
         const json = await res.json();
         setData(json);
@@ -135,8 +135,8 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
               <Radio className="w-3.5 h-3.5 animate-pulse" />
               <span>NimePulse Showcase</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-syne font-extrabold text-white tracking-tight flex items-center gap-3">
-              <span>Curated Anime Library</span>
+            <h1 className="text-2xl sm:text-3xl font-syne font-extrabold text-white tracking-tight flex items-center flex-wrap gap-3">
+              <span className="break-words">Curated Anime Library</span>
               <span className="text-xs font-mono-numbers px-2.5 py-1 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-700/60 font-semibold">
                 ID: {userId.slice(0, 10)}...
               </span>

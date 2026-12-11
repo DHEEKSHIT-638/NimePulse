@@ -4,6 +4,7 @@ import { KitsuProvider } from './kitsu';
 import { MOCK_ANIME_CATALOG } from './mockCatalog';
 import { enrichEnglishTitle, enrichMissingEnglishTitles } from './titleEnricher';
 import { reconcileEpisodes } from '../domain/episodeReconciler';
+import { matchesFuzzyAnimeFilter, rankSearchResults } from '../domain/searchMatcher';
 import { formatErrorSummary, isProviderInCooldown } from './fetchWithTimeout';
 import { ProviderExploreOptions, ProviderScheduleOptions, ProviderSearchOptions } from './types';
 
@@ -47,6 +48,23 @@ export class ProviderAggregator {
 
     // 3. Fallback: Local offline mock catalog
     return this.searchMockCatalog(options.query);
+  }
+
+  /**
+   * Queries primary AniList provider directly for fuzzy candidate expansion
+   * without pulling unrelated Kitsu synopsis matches.
+   */
+  public async searchPrimaryCatalog(options: ProviderSearchOptions): Promise<AnimeWork[]> {
+    if (this.options.offlineFallbackOnly) {
+      return this.searchMockCatalog(options.query);
+    }
+    try {
+      const results = await this.anilist.search(options);
+      if (results.length > 0) return enrichMissingEnglishTitles(results, 3);
+    } catch (err) {
+      console.warn(`[ProviderAggregator] Primary expansion search failed: ${formatErrorSummary(err)}`);
+    }
+    return [];
   }
 
   public async getById(id: string, bypassCache: boolean = false): Promise<AnimeWork | null> {
@@ -200,14 +218,8 @@ export class ProviderAggregator {
   private searchMockCatalog(query: string): AnimeWork[] {
     const q = query.toLowerCase().trim();
     if (!q) return MOCK_ANIME_CATALOG;
-    return MOCK_ANIME_CATALOG.filter(
-      (a) =>
-        a.canonicalTitle.toLowerCase().includes(q) ||
-        a.titles.romaji.toLowerCase().includes(q) ||
-        (a.titles.english && a.titles.english.toLowerCase().includes(q)) ||
-        (a.titles.native && a.titles.native.includes(q)) ||
-        a.titles.synonyms.some((s) => s.toLowerCase().includes(q))
-    );
+    const matched = MOCK_ANIME_CATALOG.filter((a) => matchesFuzzyAnimeFilter(a, q));
+    return rankSearchResults(matched, q);
   }
 }
 

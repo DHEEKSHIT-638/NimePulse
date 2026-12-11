@@ -143,7 +143,7 @@ export function AnimeDetailClient({
       }
 
       try {
-        const res = await fetch(`/api/anime/${animeId}${forceRefresh ? '?refresh=1' : ''}`, {
+        const res = await fetch(`/api/anime/${encodeURIComponent(animeId)}${forceRefresh ? '?refresh=1' : ''}`, {
           cache: forceRefresh ? 'no-store' : 'default'
         });
         if (!res.ok) throw new Error('Not found');
@@ -176,7 +176,7 @@ export function AnimeDetailClient({
         }
 
         // Expand multi-hop franchise relations (e.g. S1 -> S2 -> S3 + Movies)
-        fetch(`/api/anime/${animeId}/relations${forceRefresh ? '?refresh=1' : ''}`)
+        fetch(`/api/anime/${encodeURIComponent(animeId)}/relations${forceRefresh ? '?refresh=1' : ''}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((relData) => {
             if (Array.isArray(relData?.relations) && relData.relations.length > 0) {
@@ -446,7 +446,7 @@ export function AnimeDetailClient({
           </div>
 
           {/* Details & Title Block */}
-          <div className="flex-1 space-y-3 min-w-0">
+          <div className="flex-1 space-y-3 min-w-0 w-full">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-space font-medium bg-black/60 backdrop-blur-md text-cyan-300 border border-cyan-500/35">
                 {anime.format === 'MOVIE' ? (
@@ -472,12 +472,12 @@ export function AnimeDetailClient({
               <CertaintyPill certainty={anime.episodeCountCertainty} />
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-syne font-extrabold text-white tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-syne font-extrabold text-white tracking-tight leading-tight break-words">
               {displayTitle}
             </h1>
 
             {subTitle && (
-              <div className="text-xs sm:text-sm text-slate-300 font-space">{subTitle}</div>
+              <div className="text-xs sm:text-sm text-slate-300 font-space break-words">{subTitle}</div>
             )}
 
             {/* Studios and Genres */}

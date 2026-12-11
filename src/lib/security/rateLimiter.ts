@@ -14,15 +14,22 @@ interface RateLimitResult {
 
 const MAX_TRACKED_KEYS = 2000;
 const buckets = new Map<string, number[]>();
+const IP_FORMAT_RE = /^[0-9a-fA-F:.]{3,45}$/;
 
 export function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first.slice(0, 64);
+  // Prefer platform-verified headers before generic x-forwarded-for to mitigate header spoofing
+  const candidates = [
+    request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim(),
+    request.headers.get('cf-connecting-ip')?.trim(),
+    request.headers.get('x-real-ip')?.trim(),
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  ];
+
+  for (const cand of candidates) {
+    if (cand && IP_FORMAT_RE.test(cand)) {
+      return cand.slice(0, 64);
+    }
   }
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp.slice(0, 64);
   return '127.0.0.1';
 }
 

@@ -95,7 +95,7 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="relative rounded-3xl border border-white/[0.12] bg-[#090C16] shadow-2xl p-6 sm:p-8 transition-colors duration-300"
+      className="relative rounded-3xl border border-white/[0.12] bg-[#090C16] shadow-2xl p-4 sm:p-7 lg:p-8 transition-colors duration-300 max-w-full"
     >
       {/* Contained backdrop layer so hover tooltips never clip */}
       <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
@@ -116,30 +116,87 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
       </div>
 
       {/* Slide Content */}
-      <div key={current.episodeId} className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 sm:gap-8 min-h-[170px] animate-fade-in">
+      <div key={current.episodeId} className="relative z-10 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-5 sm:gap-7 min-h-[170px] animate-fade-in w-full min-w-0">
         {/* Left Column: Media + Titles */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0 flex-1 w-full">
-          <Link href={`/anime/${current.animeId}`} className="shrink-0 group">
-            <div
-              className="relative w-24 h-32 sm:w-28 sm:h-40 overflow-hidden rounded-2xl border-2 transition-colors duration-200 shadow-xl bg-[#0A0D18]"
-              style={{ borderColor: `${accentColor}75` }}
-            >
-              <AnimeImage
-                src={current.animeCover}
-                alt={displayTitle}
-                accentColor={accentColor}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                loading="eager"
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-6 min-w-0 flex-1 w-full">
+          {/* Mobile Enlarged Showcase Header (covers full card width neatly without leaving empty space) */}
+          <div className="flex sm:contents items-stretch gap-3.5 w-full rounded-2xl sm:rounded-none bg-black/35 sm:bg-transparent border border-white/[0.08] sm:border-0 p-2.5 sm:p-0 relative overflow-hidden sm:overflow-visible">
+            {safeBackdropUrl && (
+              <div
+                className="sm:hidden absolute inset-0 bg-cover bg-center opacity-25 blur-xl scale-110 pointer-events-none"
+                style={{ backgroundImage: `url(${safeBackdropUrl})` }}
+                aria-hidden="true"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center p-2">
-                <span className="text-[10px] text-cyan-300 font-space font-medium">View Intel</span>
+            )}
+
+            <Link href={`/anime/${current.animeId}?from=schedule`} className="shrink-0 group relative z-10">
+              <div
+                className="relative w-32 h-44 sm:w-32 sm:h-44 lg:w-36 lg:h-48 overflow-hidden rounded-2xl border-2 transition-colors duration-200 shadow-2xl bg-[#0A0D18]"
+                style={{ borderColor: `${accentColor}85` }}
+              >
+                <AnimeImage
+                  src={current.animeCover}
+                  alt={displayTitle}
+                  accentColor={accentColor}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  loading="eager"
+                />
+                <div className="hidden sm:flex absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity items-end justify-center p-2">
+                  <span className="text-[10px] text-cyan-300 font-space font-medium">View Intel</span>
+                </div>
+              </div>
+            </Link>
+
+            {/* Mobile Right Telemetry Panel beside the enlarged poster */}
+            <div className="sm:hidden relative z-10 flex-1 min-w-0 flex flex-col justify-between py-0.5 gap-2">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono-numbers uppercase tracking-wider bg-gradient-to-r from-cyan-950/90 to-indigo-950/90 text-cyan-300 border border-cyan-500/45 shadow-sm max-w-full">
+                  <Radio className="w-2.5 h-2.5 text-rose-400 animate-pulse shrink-0" />
+                  <span className="truncate">Spotlight #{currentIndex + 1}</span>
+                </span>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-white/[0.08] border border-white/15 text-slate-200">
+                    <Tv className="w-3 h-3 text-amber-400" />
+                    {current.format || 'TV'}
+                  </span>
+                  <CertaintyPill certainty={current.certainty} />
+                </div>
+              </div>
+
+              <div className="space-y-1 rounded-xl bg-black/50 border border-white/10 px-2.5 py-2">
+                <div className="text-[11px] font-space font-bold text-cyan-300">
+                  Episode {current.episodeNumber}
+                </div>
+                <div className="text-[11px] font-mono-numbers text-slate-300 truncate">
+                  {current.jstTimeString} JST
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {current.studios?.slice(0, 1).map((studio) => (
+                  <span
+                    key={studio}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/80 text-indigo-200 border border-indigo-500/35 truncate max-w-full"
+                  >
+                    {studio}
+                  </span>
+                ))}
+                {current.genres?.slice(0, 2).map((genre) => (
+                  <span
+                    key={genre}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-space bg-white/[0.06] text-slate-300 border border-white/10"
+                  >
+                    {genre}
+                  </span>
+                ))}
               </div>
             </div>
-          </Link>
+          </div>
 
-          <div className="min-w-0 flex-1 space-y-2">
-            {/* Top metadata tags */}
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="w-full min-w-0 flex-1 space-y-2">
+            {/* Desktop/Tablet metadata tags */}
+            <div className="hidden sm:flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono-numbers uppercase tracking-wider bg-gradient-to-r from-cyan-950/90 to-indigo-950/90 text-cyan-300 border border-cyan-500/45 shadow-sm">
                 <Radio className="w-2.5 h-2.5 text-rose-400 animate-pulse" />
                 <span>Featured Spotlight #{currentIndex + 1}</span>
@@ -151,28 +208,29 @@ export function SpotlightCarousel({ events, onTrackToggle }: SpotlightCarouselPr
               <CertaintyPill certainty={current.certainty} />
             </div>
 
-            {/* Title with non-overlapping full-title tooltip when truncated */}
-            <div>
+            {/* Title with clean wrapping on mobile & non-overlapping tooltip when clipped */}
+            <div className="w-full min-w-0">
               <Link
                 href={`/anime/${current.animeId}?from=schedule`}
-                className="group block max-w-full"
+                className="group block w-full min-w-0"
                 aria-label={displayTitle}
               >
                 <TruncatedTitle
                   as="h2"
+                  lines={2}
                   text={displayTitle}
-                  className="text-xl sm:text-2xl lg:text-3xl font-syne font-extrabold text-white tracking-tight group-hover:text-cyan-300 transition-colors"
+                  className="text-lg sm:text-2xl lg:text-3xl font-syne font-extrabold text-white tracking-tight group-hover:text-cyan-300 transition-colors leading-snug"
                 />
               </Link>
-              <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-300 font-space truncate mt-0.5">
+              <div className="hidden sm:flex items-center gap-2 text-xs sm:text-sm text-slate-300 font-space truncate mt-0.5">
                 <span className="text-cyan-300 font-semibold">Episode {current.episodeNumber}</span>
                 <span className="text-slate-500">•</span>
                 <span>Japan Air Time: {current.jstTimeString} JST</span>
               </div>
             </div>
 
-            {/* Studio & Genre Metadata */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+            {/* Desktop/Tablet Studio & Genre Metadata */}
+            <div className="hidden sm:flex items-center gap-1.5 flex-wrap pt-0.5">
               {current.studios?.slice(0, 1).map((studio) => (
                 <span
                   key={studio}

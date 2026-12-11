@@ -6,28 +6,47 @@ import { AppNotification } from '@/lib/types/schedule';
 import {
   isSafeIdentifier,
   isValidAnimeId,
+  readSafeJsonBody,
   safeErrorMessage,
   sanitizeIntRange,
   sanitizeNotificationType,
-  sanitizeText
+  sanitizeText,
+  verifySameOrigin
 } from '@/lib/security/validators';
 
 export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`notifications:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 90
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
+  if (!isNew) {
+    await db.hydrateUserFromCloud(userId);
+  }
   const notifications = db.notifications.list(userId);
   const unread = db.notifications.getUnread(userId);
 
-  const res = NextResponse.json({
-    notifications,
-    unreadCount: unread.length,
-    userId
-  });
+  const res = NextResponse.json(
+    {
+      notifications,
+      unreadCount: unread.length
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 
-  return isNew ? attachSessionCookie(res, userId) : res;
+  return isNew ? attachSessionCookie(res, userId, request) : res;
 }
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
   const limit = checkRateLimit(`notifications:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 30
@@ -36,10 +55,14 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(limit.retryAfterSec);
   }
 
+  const parsed = await readSafeJsonBody(request, 8_192);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
     const { userId, isNew } = getOrCreateUserId(request);
-    const body = await request.json();
-    const { animeId, animeTitle, type, title, message, episodeNumber } = body;
+    const { animeId, animeTitle, type, title, message, episodeNumber } = parsed.data;
 
     const cleanTitle = sanitizeText(title, 160);
     const cleanMessage = sanitizeText(message, 500);
@@ -48,6 +71,9 @@ export async function POST(request: NextRequest) {
     }
 
     const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
     const notif: AppNotification = {
       id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       userId,
@@ -63,9 +89,13 @@ export async function POST(request: NextRequest) {
     };
 
     db.notifications.add(notif);
+    await db.syncUserToCloud(userId);
 
-    const res = NextResponse.json({ success: true, notification: notif });
-    return isNew ? attachSessionCookie(res, userId) : res;
+    const res = NextResponse.json(
+      { success: true, notification: notif },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/notifications] POST Error:', error);
     return NextResponse.json(
@@ -76,22 +106,49 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
+  const limit = checkRateLimit(`notifications:patch:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
+  const parsed = await readSafeJsonBody(request, 4_096);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
     const { userId, isNew } = getOrCreateUserId(request);
-    const body = await request.json();
-    const { id, markAll } = body;
+    const { id, markAll } = parsed.data;
     const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
 
-    if (markAll) {
+    if (markAll === true) {
       db.notifications.markAllAsRead(userId);
-      const res = NextResponse.json({ success: true, markedAll: true });
-      return isNew ? attachSessionCookie(res, userId) : res;
+      await db.syncUserToCloud(userId);
+      const res = NextResponse.json(
+        { success: true, markedAll: true },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return isNew ? attachSessionCookie(res, userId, request) : res;
     }
 
     if (isSafeIdentifier(id)) {
       db.notifications.markAsRead(id, userId);
-      const res = NextResponse.json({ success: true, id });
-      return isNew ? attachSessionCookie(res, userId) : res;
+      await db.syncUserToCloud(userId);
+      const res = NextResponse.json(
+        { success: true, id },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return isNew ? attachSessionCookie(res, userId, request) : res;
     }
 
     return NextResponse.json({ error: 'Provide valid id or markAll' }, { status: 400 });

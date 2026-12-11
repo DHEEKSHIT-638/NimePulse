@@ -1,19 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 
 export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`export:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 20
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
+  if (!isNew) {
+    await db.hydrateUserFromCloud(userId);
+  }
   const library = db.library.getAll(userId);
   const settings = db.settings.get(userId);
+  const safeSettings = { ...settings };
+  delete (safeSettings as Record<string, unknown>).userId;
 
   const exportPayload = {
     app: 'NimePulse',
     version: 1,
     exportedAt: new Date().toISOString(),
-    userId,
-    settings,
+    settings: safeSettings,
     libraryCount: library.length,
     library: library.map((item) => ({
       animeId: item.animeId,
@@ -30,9 +43,10 @@ export async function GET(request: NextRequest) {
   const res = new NextResponse(JSON.stringify(exportPayload, null, 2), {
     headers: {
       'Content-Type': 'application/json',
-      'Content-Disposition': `attachment; filename="nimepulse_backup_${Date.now()}.json"`
+      'Content-Disposition': `attachment; filename="nimepulse_backup_${Date.now()}.json"`,
+      'Cache-Control': 'private, no-store'
     }
   });
 
-  return isNew ? attachSessionCookie(res, userId) : res;
+  return isNew ? attachSessionCookie(res, userId, request) : res;
 }

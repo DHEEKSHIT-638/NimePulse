@@ -6,17 +6,24 @@ import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
+  readSafeJsonBody,
   safeErrorMessage,
   sanitizeIntRange,
   sanitizeScore,
   sanitizeSettingsPatch,
   sanitizeText,
-  sanitizeTrackingStatus
+  sanitizeTrackingStatus,
+  verifySameOrigin
 } from '@/lib/security/validators';
 
 const MAX_IMPORT_ITEMS = 500;
+const MAX_IMPORT_BYTES = 1_048_576; // 1 MiB max upload
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
   const limit = checkRateLimit(`import:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 10
@@ -25,9 +32,14 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(limit.retryAfterSec);
   }
 
+  const parsed = await readSafeJsonBody(request, MAX_IMPORT_BYTES);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
     const { userId, isNew } = getOrCreateUserId(request);
-    const json = await request.json();
+    const json = parsed.data;
     if (!json.library || !Array.isArray(json.library)) {
       return NextResponse.json(
         { error: 'Invalid backup file format: missing library array' },
@@ -43,11 +55,16 @@ export async function POST(request: NextRequest) {
     }
 
     const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
     const aggregator = getProviderAggregator();
     let importedCount = 0;
 
-    for (const item of json.library) {
-      if (!item || !isValidAnimeId(item.animeId)) continue;
+    for (const rawItem of json.library) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const item = rawItem as Record<string, unknown>;
+      if (!isValidAnimeId(item.animeId)) continue;
 
       // Verify anime exists in local database or fetch it
       let anime = db.anime.get(item.animeId);
@@ -84,14 +101,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const res = NextResponse.json({
-      success: true,
-      importedCount,
-      totalInLibrary: db.library.getAll(userId).length,
-      userId
-    });
+    await db.syncUserToCloud(userId);
 
-    return isNew ? attachSessionCookie(res, userId) : res;
+    const res = NextResponse.json(
+      {
+        success: true,
+        importedCount,
+        totalInLibrary: db.library.getAll(userId).length
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/import] POST Error:', error);
     return NextResponse.json(

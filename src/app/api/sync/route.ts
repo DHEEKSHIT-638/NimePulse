@@ -5,9 +5,15 @@ import { SyncEngine } from '@/lib/sync/syncEngine';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { globalCache } from '@/lib/cache/memoryCache';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
-import { isValidAnimeId, safeErrorMessage } from '@/lib/security/validators';
+import {
+  isValidAnimeId,
+  readSafeJsonBody,
+  safeErrorMessage,
+  verifySameOrigin
+} from '@/lib/security/validators';
 
 let globalSyncEngine: SyncEngine | null = null;
+let lastGlobalCacheBustAt = 0;
 
 function getSyncEngine(): SyncEngine {
   if (!globalSyncEngine) {
@@ -19,6 +25,10 @@ function getSyncEngine(): SyncEngine {
 }
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
   const limit = checkRateLimit(`sync:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 12
@@ -27,14 +37,23 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(limit.retryAfterSec);
   }
 
+  const parsed = await readSafeJsonBody(request, 4_096);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
     const { userId, isNew } = getOrCreateUserId(request);
-    const body = await request.json().catch(() => ({}));
-    const { animeId, forceRefresh = true } = body;
+    const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
+    const { animeId, forceRefresh = true } = parsed.data;
     const syncEngine = getSyncEngine();
 
-    // Clear upstream GraphQL cache on manual sync/refresh so fresh data is pulled
-    if (forceRefresh) {
+    // Throttle global upstream cache invalidation to at most once every 30s across all clients
+    if (forceRefresh === true && Date.now() - lastGlobalCacheBustAt > 30_000) {
+      lastGlobalCacheBustAt = Date.now();
       globalCache.invalidate('al:');
     }
 
@@ -43,28 +62,35 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid anime identifier' }, { status: 400 });
       }
       const result = await syncEngine.syncSingle(animeId);
-      const res = NextResponse.json({
-        success: result.success,
-        refreshedAt: new Date().toISOString(),
-        result
-      });
-      return isNew ? attachSessionCookie(res, userId) : res;
+      const res = NextResponse.json(
+        {
+          success: result.success,
+          refreshedAt: new Date().toISOString(),
+          result
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return isNew ? attachSessionCookie(res, userId, request) : res;
     }
 
     const result = await syncEngine.syncAllTracked(userId);
+    await db.syncUserToCloud(userId);
     const changesCount = result.results.reduce(
       (sum, item) => sum + item.changesDetected.length,
       0
     );
-    const res = NextResponse.json({
-      success: result.success,
-      count: result.count,
-      changesCount,
-      skippedDueToLock: result.skippedDueToLock,
-      refreshedAt: new Date().toISOString(),
-      results: result.results
-    });
-    return isNew ? attachSessionCookie(res, userId) : res;
+    const res = NextResponse.json(
+      {
+        success: result.success,
+        count: result.count,
+        changesCount,
+        skippedDueToLock: result.skippedDueToLock,
+        refreshedAt: new Date().toISOString(),
+        results: result.results
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/sync] POST Error:', error);
     return NextResponse.json(

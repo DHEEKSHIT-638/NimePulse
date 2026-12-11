@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { TitleLanguagePreference } from '../types/anime';
 import { UserSettings, UserTrackingStatus } from '../types/library';
 import { NotificationType } from '../types/schedule';
@@ -173,4 +174,112 @@ export function safeErrorMessage(error: unknown, fallback: string): string {
     return fallback;
   }
   return error instanceof Error ? error.message : fallback;
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Recursively strips prototype-pollution keys (__proto__, constructor, prototype) from parsed JSON.
+ */
+export function sanitizeJsonObject<T>(input: T): T {
+  if (Array.isArray(input)) {
+    return input.map((item) => sanitizeJsonObject(item)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (FORBIDDEN_OBJECT_KEYS.has(k)) continue;
+      clean[k] = sanitizeJsonObject(v);
+    }
+    return clean as T;
+  }
+  return input;
+}
+
+/**
+ * Safely parses a JSON object request body with a strict byte size limit.
+ */
+export async function readSafeJsonBody(
+  request: NextRequest,
+  maxBytes: number = 32_768
+): Promise<
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; status: number; error: string }
+> {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: 'Request payload too large' };
+  }
+
+  let rawText = '';
+  try {
+    rawText = await request.text();
+  } catch {
+    return { ok: false, status: 400, error: 'Unable to read request body' };
+  }
+
+  if (Buffer.byteLength(rawText, 'utf8') > maxBytes) {
+    return { ok: false, status: 413, error: 'Request payload too large' };
+  }
+
+  if (!rawText.trim()) {
+    return { ok: true, data: {} };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (!isPlainObject(parsed)) {
+      return { ok: false, status: 400, error: 'Request body must be a JSON object' };
+    }
+    return { ok: true, data: sanitizeJsonObject(parsed) };
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON request body' };
+  }
+}
+
+/**
+ * Verifies same-origin for mutating requests (CSRF defense-in-depth alongside SameSite cookies).
+ */
+export function verifySameOrigin(request: NextRequest): boolean {
+  if (process.env.NODE_ENV === 'test') return true;
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+
+  const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
+  if (secFetchSite === 'cross-site') return false;
+
+  const host = (
+    request.headers.get('x-forwarded-host') ||
+    request.headers.get('host') ||
+    ''
+  )
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (!host) return true;
+
+  const origin = request.headers.get('origin')?.trim();
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return originHost === host;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = request.headers.get('referer')?.trim();
+  if (referer) {
+    try {
+      const refHost = new URL(referer).host.toLowerCase();
+      return refHost === host;
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }

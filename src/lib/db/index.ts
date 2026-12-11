@@ -7,7 +7,17 @@ import { UserSettings, UserTrackingRecord, UserTrackingStatus } from '../types/l
 import { AppNotification, SyncLogEntry } from '../types/schedule';
 import { extractEnglishFromSynonyms, isBrokenMockImageUrl } from '../domain/titleResolver';
 import { isIncompleteEpisodeList } from '../domain/episodeReconciler';
-import { isSafeIdentifier } from '../security/validators';
+import { matchesFuzzyAnimeFilter } from '../domain/searchMatcher';
+import { dedupeHistoryList } from '../domain/searchHistory';
+import { isSafeIdentifier, isValidAnimeId } from '../security/validators';
+import {
+  CloudUserBundle,
+  UserAccountRecord,
+  isCloudKvEnabled,
+  kvDelete,
+  kvGetJson,
+  kvSetJson
+} from './cloudStore';
 
 export interface DatabaseSchema {
   version: number;
@@ -19,6 +29,11 @@ export interface DatabaseSchema {
   syncLogs: SyncLogEntry[];
   vaultKeys?: Record<string, string>; // Private recoveryToken -> userId
   userVaultKeys?: Record<string, string>; // userId -> active recoveryToken
+  shareKeys?: Record<string, string>; // Public shareId -> userId
+  userShareKeys?: Record<string, string>; // userId -> public shareId
+  users?: Record<string, UserAccountRecord>; // usernameLower -> UserAccountRecord
+  userById?: Record<string, string>; // userId -> usernameLower
+  searchHistory?: Record<string, string[]>; // userId -> recent search terms
 }
 
 const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
@@ -130,6 +145,11 @@ export class AnimeDatabase {
         }
         if (!parsed.vaultKeys) parsed.vaultKeys = {};
         if (!parsed.userVaultKeys) parsed.userVaultKeys = {};
+        if (!parsed.shareKeys) parsed.shareKeys = {};
+        if (!parsed.userShareKeys) parsed.userShareKeys = {};
+        if (!parsed.users) parsed.users = {};
+        if (!parsed.userById) parsed.userById = {};
+        if (!parsed.searchHistory) parsed.searchHistory = {};
         if (mutated) {
           this.data = parsed;
           this.persist();
@@ -149,7 +169,12 @@ export class AnimeDatabase {
       notifications: {},
       syncLogs: [],
       vaultKeys: {},
-      userVaultKeys: {}
+      userVaultKeys: {},
+      shareKeys: {},
+      userShareKeys: {},
+      users: {},
+      userById: {},
+      searchHistory: {}
     };
   }
 
@@ -171,7 +196,10 @@ export class AnimeDatabase {
   // Anime Repository
   public anime = {
     get: (id: string): AnimeWork | null => {
-      return this.data.anime[id] || null;
+      if (!isValidAnimeId(id)) return null;
+      return Object.prototype.hasOwnProperty.call(this.data.anime, id)
+        ? this.data.anime[id]
+        : null;
     },
     getByExternalId: (provider: 'anilist' | 'mal' | 'kitsu', extId: number): AnimeWork | null => {
       for (const work of Object.values(this.data.anime)) {
@@ -180,6 +208,7 @@ export class AnimeDatabase {
       return null;
     },
     upsert: (work: AnimeWork): void => {
+      if (!isValidAnimeId(work.id)) return;
       this.data.anime[work.id] = {
         ...work,
         updatedAt: new Date().toISOString()
@@ -192,24 +221,20 @@ export class AnimeDatabase {
     searchLocal: (query: string): AnimeWork[] => {
       const q = query.toLowerCase().trim();
       if (!q) return [];
-      return Object.values(this.data.anime).filter((work) => {
-        const matchTitle =
-          work.canonicalTitle.toLowerCase().includes(q) ||
-          work.titles.romaji.toLowerCase().includes(q) ||
-          (work.titles.english && work.titles.english.toLowerCase().includes(q)) ||
-          (work.titles.native && work.titles.native.includes(q)) ||
-          work.titles.synonyms.some((s) => s.toLowerCase().includes(q));
-        return matchTitle;
-      });
+      return Object.values(this.data.anime).filter((work) => matchesFuzzyAnimeFilter(work, q));
     }
   };
 
   // Episodes Repository
   public episodes = {
     getByAnime: (animeId: string): EpisodeItem[] => {
-      return this.data.episodes[animeId] || [];
+      if (!isValidAnimeId(animeId)) return [];
+      return Object.prototype.hasOwnProperty.call(this.data.episodes, animeId)
+        ? this.data.episodes[animeId]
+        : [];
     },
     upsertMany: (animeId: string, items: EpisodeItem[]): void => {
+      if (!isValidAnimeId(animeId)) return;
       this.data.episodes[animeId] = items;
       this.persist();
     }
@@ -231,7 +256,9 @@ export class AnimeDatabase {
         : {};
       return Object.values(userMap).map((record) => ({
         ...record,
-        anime: this.data.anime[record.animeId]
+        anime: Object.prototype.hasOwnProperty.call(this.data.anime, record.animeId)
+          ? this.data.anime[record.animeId]
+          : record.anime
       }));
     },
     get: (userId: string = 'local_user', animeId: string): UserTrackingRecord | null => {
@@ -242,7 +269,9 @@ export class AnimeDatabase {
       if (!userMap || !Object.prototype.hasOwnProperty.call(userMap, animeId)) return null;
       return {
         ...userMap[animeId],
-        anime: this.data.anime[animeId]
+        anime: Object.prototype.hasOwnProperty.call(this.data.anime, animeId)
+          ? this.data.anime[animeId]
+          : userMap[animeId].anime
       };
     },
     getByStatus: (userId: string = 'local_user', status: UserTrackingStatus): UserTrackingRecord[] => {
@@ -266,7 +295,7 @@ export class AnimeDatabase {
       const existing = this.library.get(userId, animeId);
       if (!existing) return null;
 
-      const anime = this.data.anime[animeId];
+      const anime = this.anime.get(animeId);
       let newStatus = existing.status;
       let completedAt = existing.completedAt;
 
@@ -288,7 +317,11 @@ export class AnimeDatabase {
       return updated;
     },
     delete: (userId: string = 'local_user', animeId: string): boolean => {
-      if (this.data.library[userId] && this.data.library[userId][animeId]) {
+      if (!isSafeIdentifier(userId) || !isSafeIdentifier(animeId)) return false;
+      if (
+        Object.prototype.hasOwnProperty.call(this.data.library, userId) &&
+        Object.prototype.hasOwnProperty.call(this.data.library[userId], animeId)
+      ) {
         delete this.data.library[userId][animeId];
         this.persist();
         return true;
@@ -355,7 +388,10 @@ export class AnimeDatabase {
       }
     },
     markAsRead: (notificationId: string, userId: string = 'local_user'): void => {
-      const list = this.data.notifications[userId] || [];
+      if (!isSafeIdentifier(userId)) return;
+      const list = Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : [];
       const notif = list.find((n) => n.id === notificationId);
       if (notif) {
         notif.isRead = true;
@@ -363,7 +399,10 @@ export class AnimeDatabase {
       }
     },
     markAllAsRead: (userId: string = 'local_user'): void => {
-      const list = this.data.notifications[userId] || [];
+      if (!isSafeIdentifier(userId)) return;
+      const list = Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : [];
       list.forEach((n) => (n.isRead = true));
       this.persist();
     }
@@ -380,6 +419,139 @@ export class AnimeDatabase {
     },
     getRecent: (limit: number = 20): SyncLogEntry[] => {
       return this.data.syncLogs.slice(0, limit);
+    }
+  };
+
+  // Public Read-Only Share ID Repository (strictly separate from private userId & vault keys)
+  public shares = {
+    getOrCreateShareId: (userId: string): string => {
+      const safeUserId = isSafeIdentifier(userId) ? userId.trim() : 'local_user';
+      if (!this.data.shareKeys) this.data.shareKeys = {};
+      if (!this.data.userShareKeys) this.data.userShareKeys = {};
+
+      const existing = Object.prototype.hasOwnProperty.call(this.data.userShareKeys, safeUserId)
+        ? this.data.userShareKeys[safeUserId]
+        : null;
+      if (
+        existing &&
+        Object.prototype.hasOwnProperty.call(this.data.shareKeys, existing) &&
+        this.data.shareKeys[existing] === safeUserId
+      ) {
+        return existing;
+      }
+
+      const shareId = `shr_${crypto.randomBytes(12).toString('base64url')}`;
+      this.data.shareKeys[shareId] = safeUserId;
+      this.data.userShareKeys[safeUserId] = shareId;
+      this.persist();
+      return shareId;
+    },
+    resolveUserId: (shareIdOrLegacyId: string): string | null => {
+      if (!isSafeIdentifier(shareIdOrLegacyId)) return null;
+      const trimmed = shareIdOrLegacyId.trim();
+      if (
+        this.data.shareKeys &&
+        Object.prototype.hasOwnProperty.call(this.data.shareKeys, trimmed)
+      ) {
+        const mapped = this.data.shareKeys[trimmed];
+        return isSafeIdentifier(mapped) ? mapped : null;
+      }
+      // Legacy read-only share fallback ONLY if library exists directly under id
+      if (this.library.hasUser(trimmed)) {
+        return trimmed;
+      }
+      return null;
+    }
+  };
+
+  // Search History Repository (persisted under account/session so history survives cookie clears)
+  public history = {
+    get: (userId: string): string[] => {
+      if (!isSafeIdentifier(userId) || !this.data.searchHistory) return [];
+      const list = Object.prototype.hasOwnProperty.call(this.data.searchHistory, userId)
+        ? this.data.searchHistory[userId]
+        : [];
+      return dedupeHistoryList(Array.isArray(list) ? list : []);
+    },
+    set: (userId: string, items: string[]): string[] => {
+      if (!isSafeIdentifier(userId)) return [];
+      if (!this.data.searchHistory) this.data.searchHistory = {};
+      const clean = dedupeHistoryList(items);
+      this.data.searchHistory[userId] = clean;
+      this.persist();
+      return clean;
+    }
+  };
+
+  // Account Authentication Repository
+  public accounts = {
+    findByUsername: (username: string): UserAccountRecord | null => {
+      if (!this.data.users || typeof username !== 'string') return null;
+      const key = username.trim().toLowerCase();
+      if (!key || !Object.prototype.hasOwnProperty.call(this.data.users, key)) return null;
+      return this.data.users[key];
+    },
+    findByUserId: (userId: string): UserAccountRecord | null => {
+      if (!isSafeIdentifier(userId) || !this.data.userById || !this.data.users) return null;
+      if (!Object.prototype.hasOwnProperty.call(this.data.userById, userId)) return null;
+      const key = this.data.userById[userId];
+      if (!key || !Object.prototype.hasOwnProperty.call(this.data.users, key)) return null;
+      return this.data.users[key];
+    },
+    create: (account: UserAccountRecord): void => {
+      if (!this.data.users) this.data.users = {};
+      if (!this.data.userById) this.data.userById = {};
+      if (!this.data.shareKeys) this.data.shareKeys = {};
+      if (!this.data.userShareKeys) this.data.userShareKeys = {};
+
+      this.data.users[account.usernameLower] = account;
+      this.data.userById[account.userId] = account.usernameLower;
+      this.data.shareKeys[account.shareId] = account.userId;
+      this.data.userShareKeys[account.userId] = account.shareId;
+      this.persist();
+    },
+    mergeGuestIntoAccount: (guestUserId: string, accountUserId: string): number => {
+      if (
+        !isSafeIdentifier(guestUserId) ||
+        !isSafeIdentifier(accountUserId) ||
+        guestUserId === accountUserId
+      ) {
+        return 0;
+      }
+
+      let mergedCount = 0;
+      const guestItems = this.library.getAll(guestUserId);
+      for (const item of guestItems) {
+        const existing = this.library.get(accountUserId, item.animeId);
+        if (!existing) {
+          this.library.upsert({ ...item, userId: accountUserId });
+          mergedCount++;
+        } else {
+          const guestTs = Date.parse(item.updatedAt || '') || 0;
+          const acctTs = Date.parse(existing.updatedAt || '') || 0;
+          if (guestTs > acctTs) {
+            this.library.upsert({ ...item, userId: accountUserId });
+            mergedCount++;
+          }
+        }
+      }
+
+      // Merge search history cleanly (newest items first, deduplicated)
+      const guestHistory = this.history.get(guestUserId);
+      const acctHistory = this.history.get(accountUserId);
+      if (guestHistory.length > 0) {
+        this.history.set(accountUserId, [...acctHistory, ...guestHistory]);
+      }
+
+      // Preserve guest settings if account has no custom settings yet
+      if (
+        Object.prototype.hasOwnProperty.call(this.data.settings, guestUserId) &&
+        !Object.prototype.hasOwnProperty.call(this.data.settings, accountUserId)
+      ) {
+        this.settings.update(accountUserId, this.data.settings[guestUserId]);
+      }
+
+      return mergedCount;
     }
   };
 
@@ -437,6 +609,156 @@ export class AnimeDatabase {
       return nextToken;
     }
   };
+
+  // Optional Cloud KV Sync Helpers (active when KV_REST_API_URL / UPSTASH_REDIS_REST_URL is configured)
+  public async hydrateUserFromCloud(userId: string): Promise<void> {
+    if (!isCloudKvEnabled() || !isSafeIdentifier(userId)) return;
+    const bundle = await kvGetJson<CloudUserBundle>(`np:userdata:${userId}`);
+    if (!bundle) return;
+
+    if (bundle.library && typeof bundle.library === 'object') {
+      if (!Object.prototype.hasOwnProperty.call(this.data.library, userId)) {
+        this.data.library[userId] = {};
+      }
+      for (const [animeId, rec] of Object.entries(bundle.library)) {
+        if (!isValidAnimeId(animeId) || !rec) continue;
+        if (rec.anime && isValidAnimeId(rec.anime.id)) {
+          this.data.anime[rec.anime.id] = rec.anime;
+        }
+        this.data.library[userId][animeId] = { ...rec, userId };
+      }
+    }
+    if (bundle.settings) {
+      this.data.settings[userId] = { ...bundle.settings, userId };
+    }
+    if (Array.isArray(bundle.notifications)) {
+      this.data.notifications[userId] = bundle.notifications.slice(0, 100);
+    }
+    if (Array.isArray(bundle.searchHistory)) {
+      if (!this.data.searchHistory) this.data.searchHistory = {};
+      this.data.searchHistory[userId] = dedupeHistoryList(bundle.searchHistory);
+    }
+    if (bundle.shareId && isSafeIdentifier(bundle.shareId)) {
+      if (!this.data.shareKeys) this.data.shareKeys = {};
+      if (!this.data.userShareKeys) this.data.userShareKeys = {};
+      this.data.shareKeys[bundle.shareId] = userId;
+      this.data.userShareKeys[userId] = bundle.shareId;
+    }
+    if (bundle.vaultKey && this.vaults.isValidKeyFormat(bundle.vaultKey)) {
+      if (!this.data.vaultKeys) this.data.vaultKeys = {};
+      if (!this.data.userVaultKeys) this.data.userVaultKeys = {};
+      this.data.vaultKeys[bundle.vaultKey] = userId;
+      this.data.userVaultKeys[userId] = bundle.vaultKey;
+    }
+  }
+
+  public async syncUserToCloud(userId: string, previousVaultKey?: string | null): Promise<void> {
+    if (!isCloudKvEnabled() || !isSafeIdentifier(userId)) return;
+    const userLib = Object.prototype.hasOwnProperty.call(this.data.library, userId)
+      ? this.data.library[userId]
+      : {};
+    // Embed anime snapshot inside each tracking record so cold lambdas can render library immediately
+    const enrichedLib: Record<string, UserTrackingRecord> = {};
+    for (const [animeId, rec] of Object.entries(userLib)) {
+      enrichedLib[animeId] = {
+        ...rec,
+        anime: this.anime.get(animeId) || rec.anime
+      };
+    }
+
+    const shareId = this.shares.getOrCreateShareId(userId);
+    const vaultKey =
+      this.data.userVaultKeys && Object.prototype.hasOwnProperty.call(this.data.userVaultKeys, userId)
+        ? this.data.userVaultKeys[userId]
+        : undefined;
+
+    const bundle: CloudUserBundle = {
+      userId,
+      library: enrichedLib,
+      settings: Object.prototype.hasOwnProperty.call(this.data.settings, userId)
+        ? this.data.settings[userId]
+        : undefined,
+      notifications: Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : undefined,
+      searchHistory: this.history.get(userId),
+      shareId,
+      vaultKey,
+      updatedAt: new Date().toISOString()
+    };
+
+    const tasks: Promise<unknown>[] = [
+      kvSetJson(`np:userdata:${userId}`, bundle),
+      kvSetJson(`np:share:${shareId}`, userId)
+    ];
+    if (vaultKey) {
+      tasks.push(kvSetJson(`np:vault:${vaultKey}`, userId));
+    }
+    if (previousVaultKey && previousVaultKey !== vaultKey) {
+      tasks.push(kvDelete(`np:vault:${previousVaultKey}`));
+    }
+    await Promise.allSettled(tasks);
+  }
+
+  public async hydrateAccountFromCloud(username: string): Promise<UserAccountRecord | null> {
+    const local = this.accounts.findByUsername(username);
+    if (local) return local;
+    if (!isCloudKvEnabled()) return null;
+
+    const key = username.trim().toLowerCase();
+    const remote = await kvGetJson<UserAccountRecord>(`np:account:${key}`);
+    if (remote && isSafeIdentifier(remote.userId)) {
+      this.accounts.create(remote);
+      await this.hydrateUserFromCloud(remote.userId);
+      return remote;
+    }
+    return null;
+  }
+
+  public async syncAccountToCloud(account: UserAccountRecord): Promise<void> {
+    if (!isCloudKvEnabled()) return;
+    await Promise.allSettled([
+      kvSetJson(`np:account:${account.usernameLower}`, account),
+      kvSetJson(`np:account_uid:${account.userId}`, account.usernameLower),
+      this.syncUserToCloud(account.userId)
+    ]);
+  }
+
+  public async hydrateAccountByUserIdFromCloud(userId: string): Promise<UserAccountRecord | null> {
+    const local = this.accounts.findByUserId(userId);
+    if (local) return local;
+    if (!isCloudKvEnabled() || !isSafeIdentifier(userId)) return null;
+
+    const usernameLower = await kvGetJson<string>(`np:account_uid:${userId}`);
+    if (!usernameLower) return null;
+    return this.hydrateAccountFromCloud(usernameLower);
+  }
+
+  public async resolveShareFromCloud(shareId: string): Promise<string | null> {
+    const local = this.shares.resolveUserId(shareId);
+    if (local) return local;
+    if (!isCloudKvEnabled() || !isSafeIdentifier(shareId)) return null;
+
+    const mappedUserId = await kvGetJson<string>(`np:share:${shareId}`);
+    if (mappedUserId && isSafeIdentifier(mappedUserId)) {
+      await this.hydrateUserFromCloud(mappedUserId);
+      return mappedUserId;
+    }
+    return null;
+  }
+
+  public async resolveVaultFromCloud(token: string): Promise<string | null> {
+    const local = this.vaults.resolveUserId(token);
+    if (local) return local;
+    if (!isCloudKvEnabled() || !this.vaults.isValidKeyFormat(token)) return null;
+
+    const mappedUserId = await kvGetJson<string>(`np:vault:${token.trim()}`);
+    if (mappedUserId && isSafeIdentifier(mappedUserId)) {
+      await this.hydrateUserFromCloud(mappedUserId);
+      return mappedUserId;
+    }
+    return null;
+  }
 }
 
 let dbInstance: AnimeDatabase | null = null;

@@ -4,6 +4,7 @@ import { getDatabase } from '@/lib/db';
 import { isBrokenMockImageUrl } from '@/lib/domain/titleResolver';
 import { isIncompleteEpisodeList, reconcileEpisodes } from '@/lib/domain/episodeReconciler';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { isValidAnimeId, safeErrorMessage } from '@/lib/security/validators';
 
 const STALE_ANIME_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -12,6 +13,14 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const limit = checkRateLimit(`anime:detail:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 90
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { id } = await params;
   if (!isValidAnimeId(id)) {
     return NextResponse.json({ error: 'Invalid anime identifier' }, { status: 400 });
@@ -20,6 +29,9 @@ export async function GET(
   const forceRefresh = searchParams.get('refresh') === '1';
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
+  if (!isNew) {
+    await db.hydrateUserFromCloud(userId);
+  }
   const aggregator = getProviderAggregator();
 
   try {
@@ -81,9 +93,13 @@ export async function GET(
         episodes,
         tracking
       },
-      forceRefresh ? { headers: { 'Cache-Control': 'no-store' } } : undefined
+      {
+        headers: {
+          'Cache-Control': 'private, no-store'
+        }
+      }
     );
-    return isNew ? attachSessionCookie(res, userId) : res;
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error(`[API /api/anime/${id}] Error:`, error);
     return NextResponse.json(

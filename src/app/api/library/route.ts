@@ -6,18 +6,31 @@ import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
+  readSafeJsonBody,
   safeErrorMessage,
   sanitizeIntRange,
   sanitizeScore,
   sanitizeText,
-  sanitizeTrackingStatus
+  sanitizeTrackingStatus,
+  verifySameOrigin
 } from '@/lib/security/validators';
 
 export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`library:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 120
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { searchParams } = new URL(request.url);
   const statusParam = searchParams.get('status') as UserTrackingStatus | 'ALL' | null;
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
+  if (!isNew) {
+    await db.hydrateUserFromCloud(userId);
+  }
 
   let all = db.library.getAll(userId);
 
@@ -52,16 +65,24 @@ export async function GET(request: NextRequest) {
     ? all.filter((r) => r.status === statusParam)
     : all;
 
-  const res = NextResponse.json({
-    library: filtered,
-    count: filtered.length,
-    userId
-  });
+  const shareId = db.shares.getOrCreateShareId(userId);
+  const res = NextResponse.json(
+    {
+      library: filtered,
+      count: filtered.length,
+      shareId
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 
-  return isNew ? attachSessionCookie(res, userId) : res;
+  return isNew ? attachSessionCookie(res, userId, request) : res;
 }
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
   const limit = checkRateLimit(`library:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 60
@@ -70,9 +91,13 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(limit.retryAfterSec);
   }
 
+  const parsed = await readSafeJsonBody(request, 16_384);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
   try {
-    const body = await request.json();
-    const { animeId, status = 'WATCHING', episodesWatched = 0, score = null, notes = '' } = body;
+    const { animeId, status = 'WATCHING', episodesWatched = 0, score = null, notes = '' } = parsed.data;
 
     if (!isValidAnimeId(animeId)) {
       return NextResponse.json({ error: 'Valid animeId is required' }, { status: 400 });
@@ -80,6 +105,9 @@ export async function POST(request: NextRequest) {
 
     const { userId, isNew } = getOrCreateUserId(request);
     const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
     const aggregator = getProviderAggregator();
 
     // Verify anime metadata exists in database; if not, fetch and cache
@@ -113,16 +141,20 @@ export async function POST(request: NextRequest) {
     };
 
     db.library.upsert(record);
+    await db.syncUserToCloud(userId);
 
-    const res = NextResponse.json({
-      success: true,
-      record: {
-        ...record,
-        anime: anime || db.anime.get(animeId)
-      }
-    });
+    const res = NextResponse.json(
+      {
+        success: true,
+        record: {
+          ...record,
+          anime: anime || db.anime.get(animeId)
+        }
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
 
-    return isNew ? attachSessionCookie(res, userId) : res;
+    return isNew ? attachSessionCookie(res, userId, request) : res;
   } catch (error: unknown) {
     console.error('[API /api/library] POST Error:', error);
     return NextResponse.json(

@@ -6,7 +6,7 @@ import { AnimeCard } from '@/components/anime/AnimeCard';
 import { SkeletonGrid } from '@/components/ui/Skeleton';
 import { ExploreCategory } from '@/lib/providers/types';
 import { useSettings } from '@/components/providers/SettingsProvider';
-import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { matchesFuzzyAnimeFilter } from '@/lib/domain/searchMatcher';
 import { getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { getClientTrackedIds } from '@/lib/storage/clientVault';
 import {
@@ -243,15 +243,8 @@ export function ExploreClient({
   }, [fetchExploreData]);
 
   const filteredAnime = animeList.filter((anime) => {
-    if (searchFilter) {
-      const q = searchFilter.toLowerCase();
-      const display = resolveDisplayTitle(anime, titleLanguage).toLowerCase();
-      const match =
-        display.includes(q) ||
-        anime.canonicalTitle.toLowerCase().includes(q) ||
-        anime.titles.romaji.toLowerCase().includes(q) ||
-        (anime.titles.english && anime.titles.english.toLowerCase().includes(q));
-      if (!match) return false;
+    if (searchFilter.trim()) {
+      return matchesFuzzyAnimeFilter(anime, searchFilter);
     }
     return true;
   });

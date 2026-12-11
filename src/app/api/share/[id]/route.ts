@@ -1,26 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { isSafeIdentifier, safeErrorMessage } from '@/lib/security/validators';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const limit = checkRateLimit(`share:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   try {
-    const { id: targetUserId } = await params;
-    if (!isSafeIdentifier(targetUserId)) {
-      return NextResponse.json({ error: 'Invalid user identifier' }, { status: 400 });
+    const { id: shareIdentifier } = await params;
+    if (!isSafeIdentifier(shareIdentifier)) {
+      return NextResponse.json({ error: 'Invalid share identifier' }, { status: 400 });
     }
 
     const db = getDatabase();
-    if (!db.library.hasUser(targetUserId)) {
+    const targetUserId = await db.resolveShareFromCloud(shareIdentifier);
+    if (!targetUserId || !db.library.hasUser(targetUserId)) {
       return NextResponse.json({ error: 'Shared library not found' }, { status: 404 });
     }
 
     const rawRecords = db.library.getAll(targetUserId);
-    // Strip private user notes before exposing public share view
+    // Strip private user notes and internal userId before exposing public share view
     const records = rawRecords.map((rec) => ({
       ...rec,
+      userId: 'shared',
       notes: ''
     }));
 
@@ -32,7 +43,7 @@ export async function GET(
 
     return NextResponse.json(
       {
-        userId: targetUserId,
+        shareId: shareIdentifier,
         stats: {
           totalAnime,
           watchingCount,

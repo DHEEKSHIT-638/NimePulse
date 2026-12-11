@@ -19,7 +19,8 @@ export async function generateMetadata({ params }: SharePageProps): Promise<Meta
   }
 
   const db = getDatabase();
-  const records = db.library.getAll(id);
+  const targetUserId = await db.resolveShareFromCloud(id);
+  const records = targetUserId ? db.library.getAll(targetUserId) : [];
   const firstCover =
     records.find((r) => r.anime?.coverImage?.extraLarge || r.anime?.coverImage?.large)?.anime
       ?.coverImage?.extraLarge || '/logo-icon.png';

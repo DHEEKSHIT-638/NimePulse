@@ -63,9 +63,9 @@ export function CertaintyPill({ certainty, source, verifiedAt, className }: Cert
 
   return (
     <div
-      title={`${cfg.description}${source ? ` • Source: ${source}` : ''}${verifiedAt ? ` • Verified: ${new Date(verifiedAt).toLocaleDateString()}` : ''}`}
+      aria-label={`${cfg.label}: ${cfg.description}${source ? ` (Source: ${source})` : ''}${verifiedAt ? ` (Verified: ${new Date(verifiedAt).toLocaleDateString()})` : ''}`}
       className={clsx(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border select-none transition-colors cursor-help',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border select-none transition-colors',
         cfg.colorClass,
         className
       )}

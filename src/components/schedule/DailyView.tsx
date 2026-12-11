@@ -161,10 +161,10 @@ export function DailyView({ days, onTrackToggle }: DailyViewProps) {
                       )}
                     >
                       {/* Time & Poster & Title */}
-                      <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 w-full">
                         {/* Local Time Telemetry Box */}
-                        <div className="flex flex-col items-center justify-center min-w-[68px] sm:min-w-[76px] text-center shrink-0 p-2 sm:p-2.5 rounded-xl bg-black/60 border border-cyan-500/20 shadow-inner">
-                          <span className="text-sm sm:text-base font-bold text-white font-mono-numbers tracking-tight">
+                        <div className="flex flex-col items-center justify-center min-w-[60px] sm:min-w-[76px] text-center shrink-0 p-1.5 sm:p-2.5 rounded-xl bg-black/60 border border-cyan-500/20 shadow-inner">
+                          <span className="text-xs sm:text-base font-bold text-white font-mono-numbers tracking-tight">
                             {event.localTimeString}
                           </span>
                           <span className="text-[9px] text-cyan-300/80 font-mono-numbers mt-0.5 uppercase tracking-wider">
@@ -189,7 +189,7 @@ export function DailyView({ days, onTrackToggle }: DailyViewProps) {
 
                         {/* Title & Metadata */}
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                             <span className="text-[11px] font-bold text-cyan-200 font-mono-numbers bg-gradient-to-r from-cyan-950/90 to-indigo-950/80 border border-cyan-500/40 px-2 py-0.5 rounded-md shadow-sm">
                               EP {event.episodeNumber}
                             </span>
@@ -204,16 +204,17 @@ export function DailyView({ days, onTrackToggle }: DailyViewProps) {
                             <CertaintyPill certainty={event.certainty} />
                           </div>
 
-                          <Link href={`/anime/${event.animeId}?from=schedule`} className="block">
+                          <Link href={`/anime/${event.animeId}?from=schedule`} className="block w-full min-w-0">
                             <TruncatedTitle
                               as="h3"
+                              lines={2}
                               text={displayTitle}
-                              className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors"
+                              className="font-space font-bold text-sm sm:text-base text-slate-100 group-hover:text-cyan-300 transition-colors leading-snug"
                             />
                           </Link>
 
-                          <div className="text-[11px] text-slate-400 font-mono-numbers flex items-center gap-2">
-                            <span>
+                          <div className="text-[11px] text-slate-400 font-mono-numbers flex items-center gap-2 truncate">
+                            <span className="truncate">
                               {event.totalEpisodesAnnounced
                                 ? `Announced Total: ${event.totalEpisodesAnnounced} Episodes`
                                 : 'Total Planned Episodes: Unannounced'}

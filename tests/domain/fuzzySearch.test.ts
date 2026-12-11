@@ -1,12 +1,44 @@
 import { describe, it, expect } from 'vitest';
 import {
   levenshteinDistance,
+  damerauLevenshteinDistance,
   stringSimilarity,
   findTypoCorrection,
-  POPULAR_ANIME_DICTIONARY
+  generateSearchExpansionTerms
 } from '../../src/lib/domain/fuzzySearch';
+import { scoreTitleMatch, rankSearchResults, matchesFuzzyAnimeFilter } from '../../src/lib/domain/searchMatcher';
+import { AnimeWork } from '../../src/lib/types/anime';
 import { getTimezoneDisplay } from '../../src/lib/domain/timezone';
 import { globalCache } from '../../src/lib/cache/memoryCache';
+
+function makeMockAnime(id: string, english: string, romaji: string = english): AnimeWork {
+  return {
+    id,
+    externalIds: {},
+    canonicalTitle: english,
+    titles: { romaji, english, native: null, synonyms: [] },
+    format: 'TV',
+    status: 'RELEASING',
+    synopsis: null,
+    coverImage: { large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1.jpg' },
+    bannerImage: null,
+    genres: [],
+    studios: [],
+    episodesAnnounced: 12,
+    episodeCountCertainty: 'CONFIRMED',
+    episodesAiredCount: 1,
+    latestAiredEpisode: 1,
+    nextEpisode: null,
+    broadcast: { dayOfWeek: null, timeJST: null, timezone: 'Asia/Tokyo', standardAirHour: null, standardAirMinute: null },
+    seasons: [],
+    episodes: [],
+    relations: [],
+    externalLinks: [],
+    provenance: { source: 'anilist', externalId: id, retrievedAt: new Date().toISOString(), lastVerifiedAt: new Date().toISOString(), confidence: 'CONFIRMED' },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+}
 
 describe('Typo-Tolerant Fuzzy Search Engine', () => {
   it('correctly calculates Levenshtein distance', () => {
@@ -51,6 +83,44 @@ describe('Typo-Tolerant Fuzzy Search Engine', () => {
   it('returns null for completely unrecognized gibberish', () => {
     const match = findTypoCorrection('xyzqwrtyp987654');
     expect(match).toBeNull();
+  });
+
+  it('corrects "Magic explorer" and "magic ecxplorer" to "Magical Explorer" instead of unrelated anime', () => {
+    expect(damerauLevenshteinDistance('ecxplorer', 'explorer')).toBeLessThanOrEqual(2);
+
+    const exactish = findTypoCorrection('Magic explorer');
+    expect(exactish?.correctedTitle).toBe('Magical Explorer');
+
+    const misspelled = findTypoCorrection('magic ecxplorer');
+    expect(misspelled?.correctedTitle).toBe('Magical Explorer');
+
+    const expansion = generateSearchExpansionTerms('magic ecxplorer');
+    expect(expansion).toContain('plorer');
+
+    const candidates = [
+      makeMockAnime('al-1', 'Teogonia'),
+      makeMockAnime('al-2', 'Paboo & Mojies'),
+      makeMockAnime('al-3', 'EXPLORER-WOMAN RAY'),
+      makeMockAnime('al-169581', 'Magical Explorer')
+    ];
+    const ranked = rankSearchResults(candidates, 'magic ecxplorer');
+    expect(ranked[0].canonicalTitle).toBe('Magical Explorer');
+    expect(scoreTitleMatch(candidates[1], 'magic ecxplorer').score).toBeLessThan(30);
+  });
+
+  it('prefers "Overgeared" for "Overgeard" and never falsely auto-corrects "Overgeard" to "Overlord"', () => {
+    const match = findTypoCorrection('Overgeard');
+    expect(match?.correctedTitle).toBe('Overgeared');
+    expect(match?.correctedTitle).not.toBe('Overlord');
+
+    const expansions = generateSearchExpansionTerms('Overgeard');
+    expect(expansions.some((t) => t.startsWith('overge'))).toBe(true);
+
+    const overgeared = makeMockAnime('al-212888', 'Overgeared', 'Tempal: Item no Chikara');
+    const overlord = makeMockAnime('al-20832', 'Overlord');
+    const ranked = rankSearchResults([overlord, overgeared], 'Overgeard');
+    expect(ranked[0].canonicalTitle).toBe('Overgeared');
+    expect(matchesFuzzyAnimeFilter(overgeared, 'Overgeard')).toBe(true);
   });
 });
 

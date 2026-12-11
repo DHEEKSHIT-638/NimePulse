@@ -12,6 +12,7 @@ pnpm-debug.log*
 .ui-ux-pro-max/
 data/*.db*
 data/*.json
+data/.session_secret
 tsconfig.tsbuildinfo
 coverage/
 .DS_Store
