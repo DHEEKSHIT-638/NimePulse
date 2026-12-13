@@ -22,10 +22,15 @@ export interface CloudUserBundle {
   updatedAt: string;
 }
 
+function cleanEnvVal(val: string | undefined): string {
+  if (!val) return '';
+  return val.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
 function getKvConfig(): { url: string; token: string } | null {
   if (process.env.NODE_ENV === 'test') return null;
-  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
-  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  const url = cleanEnvVal(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL);
+  const token = cleanEnvVal(process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN);
   if (!url || !token || !/^https:\/\//i.test(url)) return null;
   return { url: url.replace(/\/+$/, ''), token };
 }

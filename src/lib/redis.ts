@@ -1,9 +1,14 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
+function cleanEnvVal(val: string | undefined): string {
+  if (!val) return '';
+  return val.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
 function resolveRestCredentials(): { url: string; token: string } | null {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim();
-  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  const url = cleanEnvVal(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL);
+  const token = cleanEnvVal(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN);
   if (!url || !token || !/^https:\/\//i.test(url)) {
     return null;
   }
@@ -15,12 +20,9 @@ export function isUpstashConfigured(): boolean {
 }
 
 function createRedisClient(): Redis {
-  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-    return Redis.fromEnv();
-  }
-  const fallback = resolveRestCredentials();
-  if (fallback) {
-    return new Redis({ url: fallback.url, token: fallback.token });
+  const creds = resolveRestCredentials();
+  if (creds) {
+    return new Redis({ url: creds.url, token: creds.token });
   }
   return Redis.fromEnv();
 }

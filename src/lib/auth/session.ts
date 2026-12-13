@@ -9,8 +9,12 @@ export const SESSION_COOKIE_NAME = 'chrono_session_id';
 
 let cachedSessionSecret: string | null = null;
 
+function cleanSecret(val: string | undefined): string {
+  return (val || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
 function getSessionSecret(): string {
-  const envSecret = process.env.AUTH_SECRET?.trim();
+  const envSecret = cleanSecret(process.env.AUTH_SECRET);
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
@@ -19,11 +23,9 @@ function getSessionSecret(): string {
 
   // In serverless environments (e.g. Vercel), derive a deterministic, high-entropy signing key
   // from shared Upstash/KV credentials when AUTH_SECRET isn't set so sessions survive across lambdas.
-  const sharedKvSecret = (
-    process.env.UPSTASH_REDIS_REST_TOKEN ||
-    process.env.KV_REST_API_TOKEN ||
-    ''
-  ).trim();
+  const sharedKvSecret = cleanSecret(
+    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
+  );
   if (sharedKvSecret.length >= 16) {
     cachedSessionSecret = crypto
       .createHmac('sha256', sharedKvSecret)
