@@ -364,7 +364,56 @@ export default function LibraryPage() {
         <div className="space-y-3.5">
           {filtered.map((record, idx) => {
             const anime = record.anime;
-            if (!anime) return null;
+            if (!anime) {
+              return (
+                <div
+                  key={record.animeId}
+                  style={{ animationDelay: `${Math.min(idx, 8) * 28}ms` }}
+                  className="holographic-card card-enter rounded-2xl p-4 border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group transition-colors duration-200"
+                >
+                  <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1 w-full">
+                    <Link
+                      href={`/anime/${record.animeId}?from=library`}
+                      className="w-14 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-indigo-950/80 to-cyan-950/60 border border-white/10 flex items-center justify-center shrink-0 text-cyan-300"
+                    >
+                      <Tv className="w-6 h-6" />
+                    </Link>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-indigo-950/75 text-indigo-300 border border-indigo-500/40">
+                        {record.status}
+                      </span>
+                      <Link
+                        href={`/anime/${record.animeId}?from=library`}
+                        className="block font-space font-bold text-sm sm:text-base text-slate-100 hover:text-cyan-300 transition-colors truncate"
+                      >
+                        Anime #{record.animeId}
+                      </Link>
+                      <p className="text-[11px] text-slate-400 font-mono-numbers">
+                        {record.episodesWatched} episodes logged • Click to load details
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={(e) => handleQuickIncrement(record, e)}
+                      className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-indigo-600 border border-white/10 text-xs font-space font-semibold text-white transition-colors cursor-pointer"
+                    >
+                      +1 Ep
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSelectedRecord(record);
+                        setIsEditModalOpen(true);
+                      }}
+                      aria-label="Edit tracking record"
+                      className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            }
             const displayTitle = resolveDisplayTitle(anime, titleLanguage);
             const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
 

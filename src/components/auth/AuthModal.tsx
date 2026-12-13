@@ -50,6 +50,7 @@ export function AuthModal({
   const [mergeGuest, setMergeGuest] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
   const usernameRef = useRef<HTMLInputElement>(null);
@@ -63,6 +64,7 @@ export function AuthModal({
     if (isOpen) {
       setMode(initialMode);
       setError(null);
+      setErrorCode(null);
       setPassword('');
     }
   }, [isOpen, initialMode]);
@@ -73,6 +75,7 @@ export function AuthModal({
     e.preventDefault();
     if (isSubmitting) return;
     setError(null);
+    setErrorCode(null);
 
     const cleanUsername = username.trim();
     if (cleanUsername.length < 3 || cleanUsername.length > 24) {
@@ -87,7 +90,22 @@ export function AuthModal({
     setIsSubmitting(true);
     try {
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const clientLibrary = mergeGuest ? readClientLibrary() : [];
+      const existingVault = readClientLibrary();
+      // Compact anime payload so up to 200 tracked items merge reliably without hitting body limits
+      const clientLibrary = mergeGuest
+        ? existingVault.map((rec) => ({
+            ...rec,
+            anime: rec.anime
+              ? {
+                  ...rec.anime,
+                  synopsis: null,
+                  episodes: [],
+                  relations: [],
+                  externalLinks: []
+                }
+              : undefined
+          }))
+        : [];
       const clientHistory = mergeGuest ? loadRecentSearches() : [];
 
       const res = await fetch(endpoint, {
@@ -104,12 +122,20 @@ export function AuthModal({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setErrorCode(typeof data.code === 'string' ? data.code : null);
         setError(data.error || 'Authentication failed. Please check your details.');
         return;
       }
 
       if (Array.isArray(data.library)) {
-        writeClientLibrary(data.library as UserTrackingRecord[]);
+        const localAnimeById = new Map(
+          existingVault.filter((r) => r.anime).map((r) => [r.animeId, r.anime])
+        );
+        const hydratedLib = (data.library as UserTrackingRecord[]).map((rec) => ({
+          ...rec,
+          anime: rec.anime || localAnimeById.get(rec.animeId)
+        }));
+        writeClientLibrary(hydratedLib);
         window.dispatchEvent(new CustomEvent('nimepulse:library-changed'));
       }
       if (Array.isArray(data.searchHistory)) {
@@ -181,6 +207,7 @@ export function AuthModal({
               onClick={() => {
                 setMode('login');
                 setError(null);
+                setErrorCode(null);
               }}
               className={clsx(
                 'py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
@@ -197,6 +224,7 @@ export function AuthModal({
               onClick={() => {
                 setMode('register');
                 setError(null);
+                setErrorCode(null);
               }}
               className={clsx(
                 'py-2 rounded-xl text-xs font-space font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
@@ -276,10 +304,35 @@ export function AuthModal({
             {error && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/45 text-rose-200 text-xs font-space flex items-center gap-2"
+                className={clsx(
+                  'p-3 rounded-xl border text-xs font-space space-y-2',
+                  errorCode === 'ACCOUNT_NOT_FOUND'
+                    ? 'bg-cyan-950/60 border-cyan-500/45 text-cyan-100'
+                    : 'bg-rose-950/70 border-rose-500/45 text-rose-200'
+                )}
               >
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>{error}</span>
+                <div className="flex items-start gap-2">
+                  <AlertCircle
+                    className={clsx(
+                      'w-4 h-4 shrink-0 mt-0.5',
+                      errorCode === 'ACCOUNT_NOT_FOUND' ? 'text-cyan-400' : 'text-rose-400'
+                    )}
+                  />
+                  <span>{error}</span>
+                </div>
+                {errorCode === 'ACCOUNT_NOT_FOUND' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('register');
+                      setError(null);
+                      setErrorCode(null);
+                    }}
+                    className="w-full py-1.5 px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-semibold transition-colors cursor-pointer text-center"
+                  >
+                    Create account for @{username.trim() || 'this username'} →
+                  </button>
+                )}
               </div>
             )}
 

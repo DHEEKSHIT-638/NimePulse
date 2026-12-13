@@ -57,7 +57,7 @@ export function useAiringAlerts(onNewNotification?: () => void) {
               const notifOptions = {
                 body: `Episode ${event.episodeNumber} broadcasts today at ${event.localTimeString} in your local timezone!`,
                 icon: event.animeCover || '/icon-192x192.png',
-                badge: '/favicon-32x32.png',
+                badge: '/notification-badge.png',
                 data: { url: `/anime/${event.animeId}` }
               };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { UserSettings } from '@/lib/types/library';
 import { TitleLanguagePreference } from '@/lib/types/anime';
 import { AuthModal, AuthUserSummary } from '@/components/auth/AuthModal';
@@ -50,12 +50,16 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [storageMode, setStorageMode] = useState<StorageDurabilityMode>('local-disk');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const authEpochRef = useRef(0);
 
   const refreshAuth = useCallback(async () => {
+    const requestEpoch = authEpochRef.current;
     try {
       const res = await fetch('/api/auth/me', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
+      // Never let a stale pre-login /api/auth/me response overwrite a newer login/logout state
+      if (requestEpoch !== authEpochRef.current) return;
       setAuthUser(data.user || null);
       if (data.shareId) setShareId(data.shareId);
       if (data.storageMode) setStorageMode(data.storageMode);
@@ -137,6 +141,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    authEpochRef.current += 1;
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       setAuthUser(null);
@@ -174,10 +179,17 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         initialMode={authMode}
         onClose={() => setIsAuthOpen(false)}
         onSuccess={({ user, storageMode: nextMode }) => {
+          authEpochRef.current += 1;
           setAuthUser(user);
           setShareId(user.shareId);
           setStorageMode(nextMode);
+          setClientCached('ctx:auth', {
+            user,
+            shareId: user.shareId,
+            storageMode: nextMode
+          });
           refreshSettings();
+          void refreshAuth();
         }}
       />
     </SettingsContext.Provider>

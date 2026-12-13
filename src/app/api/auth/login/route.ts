@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getStorageMode } from '@/lib/db/cloudStore';
+import { hydrateMissingLibraryMetadata, ingestClientLibraryRecords } from '@/lib/db/libraryHydrator';
 import { attachSessionCookie, getOrCreateUserId } from '@/lib/auth/session';
 import {
   isValidPassword,
@@ -10,17 +11,11 @@ import {
 } from '@/lib/auth/password';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
-  isValidAnimeId,
   readSafeJsonBody,
   safeErrorMessage,
-  sanitizeIntRange,
-  sanitizeScore,
-  sanitizeText,
-  sanitizeTrackingStatus,
   verifySameOrigin
 } from '@/lib/security/validators';
 import { dedupeHistoryList } from '@/lib/domain/searchHistory';
-import { UserTrackingRecord } from '@/lib/types/library';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +33,7 @@ export async function POST(request: NextRequest) {
     return rateLimitResponse(ipLimit.retryAfterSec, 'Too many sign-in attempts. Please wait a minute.');
   }
 
-  const parsed = await readSafeJsonBody(request, 65_536);
+  const parsed = await readSafeJsonBody(request, 524_288);
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
@@ -47,10 +42,13 @@ export async function POST(request: NextRequest) {
     const username = normalizeUsername(parsed.data.username);
     const password = parsed.data.password;
 
-    if (!isValidUsername(username) || !isValidPassword(password)) {
+    if (!isValidUsername(username)) {
       return NextResponse.json(
-        { error: 'Invalid username or password.' },
-        { status: 401 }
+        {
+          code: 'INVALID_FORMAT',
+          error: 'Username must be 3–24 characters using letters, numbers, _, ., or -.'
+        },
+        { status: 400 }
       );
     }
 
@@ -64,9 +62,22 @@ export async function POST(request: NextRequest) {
 
     const db = getDatabase();
     const account = await db.hydrateAccountFromCloud(username);
-    if (!account || !verifyPassword(password, account.passwordHash)) {
+    if (!account) {
       return NextResponse.json(
-        { error: 'Invalid username or password.' },
+        {
+          code: 'ACCOUNT_NOT_FOUND',
+          error: `No account found for "@${username}". Create a new account to save your progress!`
+        },
+        { status: 404 }
+      );
+    }
+
+    if (!isValidPassword(password) || !verifyPassword(password, account.passwordHash)) {
+      return NextResponse.json(
+        {
+          code: 'INVALID_PASSWORD',
+          error: 'Incorrect password for this account. Please check your password and try again.'
+        },
         { status: 401 }
       );
     }
@@ -83,31 +94,7 @@ export async function POST(request: NextRequest) {
         mergedCount += db.accounts.mergeGuestIntoAccount(guestUserId, account.userId);
       }
 
-      if (Array.isArray(parsed.data.clientLibrary)) {
-        const now = new Date().toISOString();
-        for (const rawItem of parsed.data.clientLibrary.slice(0, 200)) {
-          if (!rawItem || typeof rawItem !== 'object') continue;
-          const item = rawItem as Record<string, unknown>;
-          if (!isValidAnimeId(item.animeId)) continue;
-          if (!db.library.get(account.userId, item.animeId)) {
-            const rec: UserTrackingRecord = {
-              id: `track-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-              userId: account.userId,
-              animeId: item.animeId,
-              status: sanitizeTrackingStatus(item.status, 'WATCHING'),
-              episodesWatched: sanitizeIntRange(item.episodesWatched, 0, 5000, 0),
-              userScore: sanitizeScore(item.userScore),
-              notes: sanitizeText(item.notes, 2000),
-              startedAt: typeof item.startedAt === 'string' ? item.startedAt.slice(0, 64) : null,
-              completedAt: typeof item.completedAt === 'string' ? item.completedAt.slice(0, 64) : null,
-              createdAt: now,
-              updatedAt: now
-            };
-            db.library.upsert(rec);
-            mergedCount++;
-          }
-        }
-      }
+      mergedCount += ingestClientLibraryRecords(db, account.userId, parsed.data.clientLibrary);
 
       if (Array.isArray(parsed.data.clientHistory)) {
         const incoming = parsed.data.clientHistory.filter((v): v is string => typeof v === 'string');
@@ -116,6 +103,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const { records: hydratedLibrary } = await hydrateMissingLibraryMetadata(db, account.userId);
     await db.syncUserToCloud(account.userId);
 
     const res = NextResponse.json(
@@ -127,7 +115,7 @@ export async function POST(request: NextRequest) {
           createdAt: account.createdAt
         },
         mergedCount,
-        library: db.library.getAll(account.userId),
+        library: hydratedLibrary,
         searchHistory: db.history.get(account.userId),
         storageMode: getStorageMode()
       },

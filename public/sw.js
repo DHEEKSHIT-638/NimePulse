@@ -2,7 +2,7 @@
  * NimePulse Service Worker - Mobile Native PWA & Push Notifications Engine
  */
 
-const CACHE_NAME = 'nimepulse-v3';
+const CACHE_NAME = 'nimepulse-v4';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
   '/',
@@ -12,7 +12,8 @@ const STATIC_ASSETS = [
   '/logo-icon.png',
   '/icon-192x192.png',
   '/icon-512x512.png',
-  '/favicon-32x32.png'
+  '/favicon-32x32.png',
+  '/notification-badge.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -104,7 +105,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body: data.body,
     icon: '/icon-192x192.png',
-    badge: '/favicon-32x32.png',
+    badge: '/notification-badge.png',
     vibrate: [200, 100, 200],
     data: {
       url: data.url || '/schedule'

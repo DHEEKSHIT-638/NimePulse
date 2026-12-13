@@ -17,6 +17,21 @@ function getSessionSecret(): string {
 
   if (cachedSessionSecret) return cachedSessionSecret;
 
+  // In serverless environments (e.g. Vercel), derive a deterministic, high-entropy signing key
+  // from shared Upstash/KV credentials when AUTH_SECRET isn't set so sessions survive across lambdas.
+  const sharedKvSecret = (
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    ''
+  ).trim();
+  if (sharedKvSecret.length >= 16) {
+    cachedSessionSecret = crypto
+      .createHmac('sha256', sharedKvSecret)
+      .update('nimepulse:session:hmac:v1')
+      .digest('hex');
+    return cachedSessionSecret;
+  }
+
   const secretPath =
     process.env.VERCEL === '1'
       ? path.join(os.tmpdir(), '.nimepulse_session_secret')

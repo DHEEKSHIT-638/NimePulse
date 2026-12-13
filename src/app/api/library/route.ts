@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { hydrateMissingLibraryMetadata } from '@/lib/db/libraryHydrator';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     await db.hydrateUserFromCloud(userId);
   }
 
-  let all = db.library.getAll(userId);
+  let { records: all, repairedCount } = await hydrateMissingLibraryMetadata(db, userId);
 
   // Lazily refresh up to 4 stale releasing items with missing episode counts (e.g. Black Clover S2)
   const staleMissingCounts = all
@@ -52,6 +53,7 @@ export async function GET(request: NextRequest) {
           const fresh = await aggregator.getById(item.animeId);
           if (fresh) {
             db.anime.upsert(fresh);
+            repairedCount++;
           }
         } catch {
           // Leave existing cached data intact if upstream unavailable
@@ -59,6 +61,10 @@ export async function GET(request: NextRequest) {
       })
     );
     all = db.library.getAll(userId);
+  }
+
+  if (repairedCount > 0) {
+    void db.syncUserToCloud(userId);
   }
 
   const filtered = statusParam && statusParam !== 'ALL'

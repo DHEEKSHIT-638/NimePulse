@@ -16,6 +16,7 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [, setIsLoading] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
+  const [isInstalledApp, setIsInstalledApp] = useState(false);
   const drawerRef = useAccessibleModal(isOpen, onClose);
 
   const fetchNotifications = async () => {
@@ -32,10 +33,18 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   };
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      setPermissionStatus(Notification.permission);
-    } else {
-      setPermissionStatus('unsupported');
+    if (typeof window !== 'undefined') {
+      const standaloneMatch =
+        window.matchMedia?.('(display-mode: standalone)')?.matches ||
+        Boolean((window.navigator as { standalone?: boolean }).standalone) ||
+        document.referrer.startsWith('android-app://');
+      setIsInstalledApp(Boolean(standaloneMatch));
+
+      if ('Notification' in window) {
+        setPermissionStatus(Notification.permission);
+      } else {
+        setPermissionStatus('unsupported');
+      }
     }
 
     if (isOpen) {
@@ -123,12 +132,16 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
           </div>
         </div>
 
-        {/* Desktop Notification Banner */}
+        {/* Web / App Notification Banner */}
         {permissionStatus === 'default' && (
           <div className="p-3 mx-4 mt-3 rounded-2xl bg-gradient-to-r from-indigo-950/60 to-cyan-950/40 border border-cyan-500/30 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-200 font-space">
               <BellRing className="w-4 h-4 text-cyan-400 shrink-0 animate-bounce" />
-              <span>Enable desktop alerts for airing episodes</span>
+              <span>
+                {isInstalledApp
+                  ? 'Enable notifications for airing episodes'
+                  : 'Enable web notifications for airing episodes'}
+              </span>
             </div>
             <button
               onClick={requestDesktopPermission}
@@ -142,7 +155,11 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
         {permissionStatus === 'granted' && (
           <div className="px-4 pt-3 flex items-center gap-1.5 text-[11px] font-space text-emerald-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Desktop alerts enabled for upcoming episodes</span>
+            <span>
+              {isInstalledApp
+                ? 'Notifications enabled for upcoming episodes'
+                : 'Web notifications enabled for upcoming episodes'}
+            </span>
           </div>
         )}
 
