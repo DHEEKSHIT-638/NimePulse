@@ -1,5 +1,6 @@
 import { UserTrackingRecord } from '../types/library';
 import { AnimeWork } from '../types/anime';
+import { pickFresherAnimeMetadata, reconcileAnimeAiringState } from '../domain/airingStatus';
 
 const CLIENT_LIBRARY_KEY = 'nimepulse:client_library_v1';
 const CLIENT_DELETED_KEY = 'nimepulse:client_deleted_ids_v1';
@@ -31,7 +32,10 @@ export function readClientLibrary(): UserTrackingRecord[] {
     const raw = window.localStorage.getItem(CLIENT_LIBRARY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as UserTrackingRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as UserTrackingRecord[]).map((rec) =>
+      rec.anime ? { ...rec, anime: reconcileAnimeAiringState(rec.anime) } : rec
+    );
   } catch {
     return [];
   }
@@ -57,7 +61,10 @@ export function upsertClientTrack(
   const existing = readClientLibrary();
   const mergedRecord: UserTrackingRecord = {
     ...record,
-    anime: record.anime || animeFallback || existing.find((r) => r.animeId === record.animeId)?.anime
+    anime: pickFresherAnimeMetadata(
+      record.anime,
+      animeFallback || existing.find((r) => r.animeId === record.animeId)?.anime
+    )
   };
 
   const deleted = readDeletedSet();
@@ -105,7 +112,10 @@ export function mergeAndHealLibrary(serverRecords: UserTrackingRecord[]): {
 
   for (const s of serverRecords) {
     if (!deleted.has(s.animeId)) {
-      byId.set(s.animeId, s);
+      byId.set(
+        s.animeId,
+        s.anime ? { ...s, anime: reconcileAnimeAiringState(s.anime) } : s
+      );
     }
   }
 
@@ -114,17 +124,21 @@ export function mergeAndHealLibrary(serverRecords: UserTrackingRecord[]): {
     if (deleted.has(c.animeId)) continue;
     const existing = byId.get(c.animeId);
     if (!existing) {
-      byId.set(c.animeId, c);
+      byId.set(
+        c.animeId,
+        c.anime ? { ...c, anime: reconcileAnimeAiringState(c.anime) } : c
+      );
       missingOnServer.push(c);
     } else {
-      // Preserve newer timestamp & fallback anime metadata if missing from server
+      // Preserve newer tracking progress while always picking whichever anime metadata snapshot is fresher
       const serverTs = new Date(existing.updatedAt || 0).getTime();
       const clientTs = new Date(c.updatedAt || 0).getTime();
+      const freshestAnime = pickFresherAnimeMetadata(existing.anime, c.anime);
       if (clientTs > serverTs) {
-        byId.set(c.animeId, { ...c, anime: c.anime || existing.anime });
+        byId.set(c.animeId, { ...c, anime: freshestAnime });
         missingOnServer.push(c);
-      } else if (!existing.anime && c.anime) {
-        byId.set(c.animeId, { ...existing, anime: c.anime });
+      } else {
+        byId.set(c.animeId, { ...existing, anime: freshestAnime });
       }
     }
   }

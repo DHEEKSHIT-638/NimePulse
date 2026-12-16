@@ -5,6 +5,7 @@ import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { isValidAnimeId } from '@/lib/security/validators';
 import { AnimeDetailClient } from '@/components/anime/AnimeDetailClient';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { getSiteUrl, safeJsonLd } from '@/lib/seo/siteUrl';
 
 export const dynamic = 'force-dynamic';
@@ -17,14 +18,15 @@ const loadInitialAnime = cache(async (id: string) => {
   if (!isValidAnimeId(id)) return null;
   const db = getDatabase();
   const cached = db.anime.get(id);
-  if (cached) return cached;
+  if (cached) return reconcileAnimeAiringState(cached);
   try {
     const aggregator = getProviderAggregator();
     // Hits Upstash Redis in ~20ms if warm; bound cold SSR fallback to 350ms so navigation never stalls
-    return await Promise.race([
+    const fetched = await Promise.race([
       aggregator.getById(id),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 350))
     ]);
+    return fetched ? reconcileAnimeAiringState(fetched) : null;
   } catch {
     return null;
   }

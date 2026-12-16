@@ -14,6 +14,7 @@ import { EpisodeScheduleList } from '@/components/anime/EpisodeScheduleList';
 import { ProvenanceCard } from '@/components/anime/ProvenanceCard';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { needsAnimeMetadataRefresh, reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
 import { isTrackableAnime } from '@/lib/domain/trackability';
@@ -86,7 +87,9 @@ export function AnimeDetailClient({
   initialTracking = null
 }: AnimeDetailClientProps) {
   const { titleLanguage, timezone } = useSettings();
-  const [anime, setAnime] = useState<AnimeWork | null>(initialAnime);
+  const [anime, setAnime] = useState<AnimeWork | null>(() =>
+    initialAnime ? reconcileAnimeAiringState(initialAnime) : null
+  );
   const [franchiseRelations, setFranchiseRelations] = useState<AnimeRelation[]>(
     initialAnime?.relations || []
   );
@@ -130,7 +133,7 @@ export function AnimeDetailClient({
       5 * 60 * 1000
     );
     if (cached?.anime) {
-      setAnime(cached.anime);
+      setAnime(reconcileAnimeAiringState(cached.anime));
       setFranchiseRelations(
         cached.relations.length > 0 ? cached.relations : cached.anime.relations || []
       );
@@ -141,7 +144,7 @@ export function AnimeDetailClient({
 
     const preview = getClientAnimePreview<AnimeWork>(animeId);
     if (preview) {
-      setAnime(preview);
+      setAnime(reconcileAnimeAiringState(preview));
       setFranchiseRelations(preview.relations || []);
       setIsLoading(false);
     }
@@ -158,8 +161,11 @@ export function AnimeDetailClient({
           )
         : null;
 
+      const cachedIsStale = cached?.anime ? needsAnimeMetadataRefresh(cached.anime).refresh : false;
+      const shouldBypass = forceRefresh || cachedIsStale;
+
       if (cached) {
-        setAnime(cached.anime);
+        setAnime(reconcileAnimeAiringState(cached.anime));
         setFranchiseRelations(
           cached.relations.length > 0 ? cached.relations : cached.anime?.relations || []
         );
@@ -174,10 +180,10 @@ export function AnimeDetailClient({
       try {
         // Fire core detail and franchise relations in parallel instead of waterfalling them
         const [detailRes, relRes] = await Promise.all([
-          fetch(`/api/anime/${encodeURIComponent(animeId)}${forceRefresh ? '?refresh=1' : ''}`, {
-            cache: forceRefresh ? 'no-store' : 'default'
+          fetch(`/api/anime/${encodeURIComponent(animeId)}${shouldBypass ? '?refresh=1' : ''}`, {
+            cache: shouldBypass ? 'no-store' : 'default'
           }),
-          fetch(`/api/anime/${encodeURIComponent(animeId)}/relations${forceRefresh ? '?refresh=1' : ''}`)
+          fetch(`/api/anime/${encodeURIComponent(animeId)}/relations${shouldBypass ? '?refresh=1' : ''}`)
             .catch(() => null)
         ]);
 
@@ -187,11 +193,12 @@ export function AnimeDetailClient({
           relRes && relRes.ok ? relRes.json().catch(() => null) : Promise.resolve(null)
         ]);
 
-        setAnime(data.anime);
+        const reconciledAnime = data.anime ? reconcileAnimeAiringState(data.anime) : null;
+        setAnime(reconciledAnime);
         const expandedRelations =
           Array.isArray(relData?.relations) && relData.relations.length > 0
             ? relData.relations
-            : data.anime?.relations || [];
+            : reconciledAnime?.relations || [];
         setFranchiseRelations(expandedRelations);
 
         const loadedEpisodes = data.episodes || [];
@@ -205,14 +212,14 @@ export function AnimeDetailClient({
           setWatchStatus(effectiveTracking.status);
           setEpisodesWatched(effectiveTracking.episodesWatched);
           setUserScore(effectiveTracking.userScore);
-          if (data.tracking && data.anime) {
-            upsertClientTrack({ ...data.tracking, anime: data.anime }, data.anime);
+          if (data.tracking && reconciledAnime) {
+            upsertClientTrack({ ...data.tracking, anime: reconciledAnime }, reconciledAnime);
           }
         }
 
-        if (data.anime) {
+        if (reconciledAnime) {
           setClientCached(cacheKey, {
-            anime: data.anime,
+            anime: reconciledAnime,
             relations: expandedRelations,
             episodes: loadedEpisodes
           });

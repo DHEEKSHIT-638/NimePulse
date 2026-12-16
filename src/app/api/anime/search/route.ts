@@ -4,6 +4,7 @@ import { getDatabase } from '@/lib/db';
 import { scoreTitleMatch } from '@/lib/domain/searchMatcher';
 import { findTypoCorrection, generateSearchExpansionTerms } from '@/lib/domain/fuzzySearch';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { AnimeWork } from '@/lib/types/anime';
 import { safeErrorMessage, sanitizeIntRange, sanitizeText } from '@/lib/security/validators';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
@@ -173,12 +174,18 @@ export async function GET(request: NextRequest) {
       { shouldCache: (payload) => payload.results.length > 0 }
     );
 
+    const reconciledResults = searchPayload.results.map((item) => reconcileAnimeAiringState(item));
+    const responsePayload = {
+      ...searchPayload,
+      results: reconciledResults
+    };
+
     // Warm local DB cache cleanly
-    for (const item of searchPayload.results) {
+    for (const item of reconciledResults) {
       db.anime.upsert(item);
     }
 
-    return NextResponse.json(searchPayload, {
+    return NextResponse.json(responsePayload, {
       headers: {
         'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600'
       }

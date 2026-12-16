@@ -14,6 +14,7 @@ import { ImportExportModal } from '@/components/library/ImportExportModal';
 import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { matchesFuzzyAnimeFilter } from '@/lib/domain/searchMatcher';
 import {
   mergeAndHealLibrary,
@@ -363,7 +364,7 @@ export default function LibraryPage() {
       ) : (
         <div className="space-y-3.5">
           {filtered.map((record, idx) => {
-            const anime = record.anime;
+            const anime = record.anime ? reconcileAnimeAiringState(record.anime) : undefined;
             if (!anime) {
               return (
                 <div

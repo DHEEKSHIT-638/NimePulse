@@ -1,5 +1,7 @@
 import { AnimeDatabase } from './index';
 import { getProviderAggregator } from '../providers/aggregator';
+import { needsAnimeMetadataRefresh, reconcileAnimeAiringState } from '../domain/airingStatus';
+import { reconcileEpisodes } from '../domain/episodeReconciler';
 import { UserTrackingRecord } from '../types/library';
 import {
   isValidAnimeId,
@@ -90,7 +92,85 @@ export async function hydrateMissingLibraryMetadata(
   );
 
   return {
-    records: db.library.getAll(userId),
+    records: db.library.getAll(userId).map((rec) =>
+      rec.anime ? { ...rec, anime: reconcileAnimeAiringState(rec.anime) } : rec
+    ),
     repairedCount
+  };
+}
+
+/**
+ * Refreshes active (RELEASING / NOT_YET_RELEASED) library anime whose broadcast
+ * schedule is overdue or stale, and reconciles every record's airing state so
+ * concluded series never remain stuck as RELEASING with "Airing Now / Verifying".
+ */
+export async function refreshStaleLibraryAnime(
+  db: AnimeDatabase,
+  userId: string,
+  maxLiveRefreshes: number = 8
+): Promise<{ records: UserTrackingRecord[]; refreshedCount: number }> {
+  const current = db.library.getAll(userId);
+  const nowMs = Date.now();
+
+  const priorityRank: Record<'overdue' | 'missing_count' | 'stale_active', number> = {
+    overdue: 0,
+    missing_count: 1,
+    stale_active: 2
+  };
+
+  const candidates = current
+    .map((item) => {
+      const decision = needsAnimeMetadataRefresh(item.anime, nowMs);
+      return { item, decision };
+    })
+    .filter(
+      (entry): entry is { item: UserTrackingRecord; decision: { refresh: true; bypassCache: boolean; reason: 'overdue' | 'missing_count' | 'stale_active' } } =>
+        Boolean(
+          entry.item.anime &&
+            entry.decision.refresh &&
+            (entry.decision.reason === 'overdue' ||
+              entry.decision.reason === 'missing_count' ||
+              entry.decision.reason === 'stale_active')
+        )
+    )
+    .sort((a, b) => priorityRank[a.decision.reason] - priorityRank[b.decision.reason])
+    .slice(0, maxLiveRefreshes);
+
+  let refreshedCount = 0;
+
+  if (candidates.length > 0) {
+    const aggregator = getProviderAggregator();
+    await Promise.all(
+      candidates.map(async ({ item, decision }) => {
+        try {
+          const fresh = await Promise.race([
+            aggregator.getById(item.animeId, decision.bypassCache),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800))
+          ]);
+          if (fresh) {
+            const reconciled = reconcileAnimeAiringState(fresh);
+            db.anime.upsert(reconciled);
+
+            const storedEps = db.episodes.getByAnime(item.animeId);
+            if (storedEps.length > 0) {
+              db.episodes.upsertMany(item.animeId, reconcileEpisodes(reconciled, storedEps));
+            }
+            refreshedCount++;
+          }
+        } catch {
+          // Preserve existing cached record if upstream is temporarily unavailable
+        }
+      })
+    );
+  }
+
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const finalRecords = db.library.getAll(userId).map((rec) =>
+    rec.anime ? { ...rec, anime: reconcileAnimeAiringState(rec.anime, nowUnix) } : rec
+  );
+
+  return {
+    records: finalRecords,
+    refreshedCount
   };
 }

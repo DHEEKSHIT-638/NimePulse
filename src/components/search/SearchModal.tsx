@@ -10,6 +10,7 @@ import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { ChibiSearchLoader } from './ChibiSearchLoader';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { isTrackableAnime } from '@/lib/domain/trackability';
 import {
   clearRecentSearches,
@@ -348,7 +349,8 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
 
           {/* Anime Items List (either results or initial trending) */}
           {(!query || (!isLoading && results.length > 0)) &&
-            (query ? results : trending).map((anime) => {
+            (query ? results : trending).map((rawAnime) => {
+              const anime = reconcileAnimeAiringState(rawAnime);
               const isAdded = addedIds.has(anime.id);
               const isAdding = addingId === anime.id;
               const displayTitle = resolveDisplayTitle(anime, titleLanguage);

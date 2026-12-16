@@ -9,6 +9,7 @@ import { RelationsTriggerButton } from '@/components/anime/RelationsModal';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { isTrackableAnime } from '@/lib/domain/trackability';
 import { upsertClientTrack } from '@/lib/storage/clientVault';
 import {
@@ -215,7 +216,7 @@ export function ShareLibraryClient({ userId }: { userId: string }) {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-6">
         {filtered.map((record) => {
-          const anime = record.anime;
+          const anime = record.anime ? reconcileAnimeAiringState(record.anime) : undefined;
           if (!anime) return null;
           const isAdded = addedIds.has(anime.id);
           const displayTitle = resolveDisplayTitle(anime, titleLanguage);

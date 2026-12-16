@@ -2,6 +2,7 @@ import { AnimeWork, AiringStatus, AnimeFormat, EpisodeItem, ScheduleCertainty } 
 import { AnimeProvider, ProviderSearchOptions } from './types';
 import { globalCache } from '../cache/memoryCache';
 import { fetchWithTimeout, isProviderInCooldown, markProviderFailure } from './fetchWithTimeout';
+import { reconcileAnimeAiringState } from '../domain/airingStatus';
 
 const KITSU_URL = process.env.KITSU_API_URL || 'https://kitsu.io/api/edge';
 
@@ -30,7 +31,7 @@ export function normalizeKitsuMedia(item: KitsuRawItem): AnimeWork {
 
   const canonicalTitle = attr.canonicalTitle || attr.titles?.en || attr.titles?.en_jp || 'Unknown Anime';
 
-  return {
+  return reconcileAnimeAiringState({
     id: `kt-${item.id}`,
     externalIds: {
       kitsu: parseInt(item.id, 10)
@@ -78,7 +79,7 @@ export function normalizeKitsuMedia(item: KitsuRawItem): AnimeWork {
     },
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
-  };
+  });
 }
 
 export class KitsuProvider implements AnimeProvider {

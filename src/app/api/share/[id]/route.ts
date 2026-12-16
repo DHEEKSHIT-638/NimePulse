@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
+import { refreshStaleLibraryAnime } from '@/lib/db/libraryHydrator';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { isSafeIdentifier, safeErrorMessage } from '@/lib/security/validators';
 
@@ -27,9 +28,9 @@ export async function GET(
       return NextResponse.json({ error: 'Shared library not found' }, { status: 404 });
     }
 
-    const rawRecords = db.library.getAll(targetUserId);
+    const { records: refreshedRecords } = await refreshStaleLibraryAnime(db, targetUserId, 8);
     // Strip private user notes and internal userId before exposing public share view
-    const records = rawRecords.map((rec) => ({
+    const records = refreshedRecords.map((rec) => ({
       ...rec,
       userId: 'shared',
       notes: ''

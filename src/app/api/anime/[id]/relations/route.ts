@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { getDatabase } from '@/lib/db';
+import { reconcileRelationStatuses } from '@/lib/domain/airingStatus';
 import { isValidAnimeId, safeErrorMessage } from '@/lib/security/validators';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 
@@ -37,7 +38,8 @@ export async function GET(
     );
 
     // Prefer expanded multi-hop graph when available, otherwise fall back to cached relations
-    const relations = liveRelations.length > 0 ? liveRelations : baseRelations;
+    const rawRelations = liveRelations.length > 0 ? liveRelations : baseRelations;
+    const relations = reconcileRelationStatuses(rawRelations, (relId) => db.anime.get(relId));
 
     return NextResponse.json(
       {

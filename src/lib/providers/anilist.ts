@@ -12,6 +12,7 @@ import { AnimeProvider, ProviderScheduleOptions, ProviderSearchOptions, Provider
 import { globalCache } from '../cache/memoryCache';
 import { extractEnglishFromSynonyms } from '../domain/titleResolver';
 import { reconcileEpisodes } from '../domain/episodeReconciler';
+import { reconcileAnimeAiringState } from '../domain/airingStatus';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import { sanitizeHexColor } from '../security/validators';
 
@@ -285,51 +286,54 @@ export function normalizeAniListMedia(media: AniListRawMedia): AnimeWork {
 
   const studios = (media.studios?.nodes || []).map((s) => s.name);
 
-  return {
-    id: `al-${media.id}`,
-    externalIds: {
-      anilist: media.id,
-      mal: media.idMal || undefined
+  return reconcileAnimeAiringState(
+    {
+      id: `al-${media.id}`,
+      externalIds: {
+        anilist: media.id,
+        mal: media.idMal || undefined
+      },
+      canonicalTitle,
+      titles: {
+        romaji: media.title?.romaji || canonicalTitle,
+        english: media.title?.english || null,
+        native: media.title?.native || null,
+        synonyms: media.synonyms || []
+      },
+      format: (media.format || 'TV') as AnimeFormat,
+      status: statusVal,
+      synopsis: media.description ? media.description.replace(/<[^>]*>?/gm, '').trim() : null,
+      coverImage: {
+        extraLarge: media.coverImage?.extraLarge || undefined,
+        large: media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || FALLBACK_POSTER_URL,
+        medium: media.coverImage?.medium || media.coverImage?.large || undefined,
+        color: sanitizeHexColor(media.coverImage?.color, '#6366f1')
+      },
+      bannerImage: media.bannerImage || null,
+      genres: media.genres || [],
+      studios,
+      episodesAnnounced: resolvedEpisodesCount,
+      episodeCountCertainty: certainty,
+      episodesAiredCount: airedCount,
+      latestAiredEpisode: latestAired,
+      nextEpisode,
+      broadcast: {
+        dayOfWeek,
+        timeJST,
+        timezone: 'Asia/Tokyo',
+        standardAirHour,
+        standardAirMinute
+      },
+      seasons: [],
+      episodes,
+      relations,
+      externalLinks,
+      provenance,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     },
-    canonicalTitle,
-    titles: {
-      romaji: media.title?.romaji || canonicalTitle,
-      english: media.title?.english || null,
-      native: media.title?.native || null,
-      synonyms: media.synonyms || []
-    },
-    format: (media.format || 'TV') as AnimeFormat,
-    status: statusVal,
-    synopsis: media.description ? media.description.replace(/<[^>]*>?/gm, '').trim() : null,
-    coverImage: {
-      extraLarge: media.coverImage?.extraLarge || undefined,
-      large: media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || FALLBACK_POSTER_URL,
-      medium: media.coverImage?.medium || media.coverImage?.large || undefined,
-      color: sanitizeHexColor(media.coverImage?.color, '#6366f1')
-    },
-    bannerImage: media.bannerImage || null,
-    genres: media.genres || [],
-    studios,
-    episodesAnnounced: resolvedEpisodesCount,
-    episodeCountCertainty: certainty,
-    episodesAiredCount: airedCount,
-    latestAiredEpisode: latestAired,
-    nextEpisode,
-    broadcast: {
-      dayOfWeek,
-      timeJST,
-      timezone: 'Asia/Tokyo',
-      standardAirHour,
-      standardAirMinute
-    },
-    seasons: [],
-    episodes,
-    relations,
-    externalLinks,
-    provenance,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+    nowUnix
+  );
 }
 
 const MEDIA_FIELDS_FRAGMENT = `

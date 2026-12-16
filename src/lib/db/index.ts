@@ -132,11 +132,15 @@ export class AnimeDatabase {
               work.updatedAt = '1970-01-01T00:00:00.000Z';
               mutated = true;
             }
-            // Self-heal cached releasing seasonal anime with missing episodesAnnounced (e.g. Black Clover S2)
+            // Self-heal cached active/releasing anime whose episode count is missing or whose next broadcast is overdue
+            const isOverdueActive =
+              (work.status === 'RELEASING' || work.status === 'NOT_YET_RELEASED') &&
+              Boolean(work.nextEpisode?.airingAtUnix && work.nextEpisode.airingAtUnix * 1000 <= Date.now());
             if (
-              work.status === 'RELEASING' &&
-              !work.episodesAnnounced &&
-              (!work.nextEpisode || work.nextEpisode.episodeNumber < 50)
+              isOverdueActive ||
+              (work.status === 'RELEASING' &&
+                !work.episodesAnnounced &&
+                (!work.nextEpisode || work.nextEpisode.episodeNumber < 50))
             ) {
               work.updatedAt = '1970-01-01T00:00:00.000Z';
               mutated = true;

@@ -9,6 +9,7 @@ import { AnimeImage } from '../ui/AnimeImage';
 import { TruncatedTitle } from '../ui/TruncatedTitle';
 import { RelationsTriggerButton } from './RelationsModal';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
+import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
 import { isTrackableAnime } from '@/lib/domain/trackability';
 import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
@@ -26,12 +27,13 @@ interface AnimeCardProps {
 }
 
 export function AnimeCard({
-  anime,
+  anime: rawAnime,
   isTracked: initialTracked = false,
   onTrackChange,
   preferredTitleLanguage = 'english',
   fromSource
 }: AnimeCardProps) {
+  const anime = React.useMemo(() => reconcileAnimeAiringState(rawAnime), [rawAnime]);
   const [isTracked, setIsTracked] = useState(initialTracked);
   const [isAdding, setIsAdding] = useState(false);
 

@@ -3,11 +3,10 @@ import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { getDatabase } from '@/lib/db';
 import { isBrokenMockImageUrl } from '@/lib/domain/titleResolver';
 import { isIncompleteEpisodeList, reconcileEpisodes } from '@/lib/domain/episodeReconciler';
+import { needsAnimeMetadataRefresh, reconcileAnimeAiringState, reconcileRelationStatuses } from '@/lib/domain/airingStatus';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { isValidAnimeId, safeErrorMessage } from '@/lib/security/validators';
-
-const STALE_ANIME_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 export async function GET(
   request: NextRequest,
@@ -38,15 +37,15 @@ export async function GET(
     // 1. Check local DB snapshot
     let anime = db.anime.get(id);
 
-    const updatedMs = anime?.updatedAt ? Date.parse(anime.updatedAt) : 0;
+    const freshnessCheck = needsAnimeMetadataRefresh(anime);
     const isStale =
       !anime ||
       forceRefresh ||
-      Number.isNaN(updatedMs) ||
-      Date.now() - updatedMs > STALE_ANIME_TTL_MS ||
+      freshnessCheck.refresh ||
       isBrokenMockImageUrl(anime.coverImage?.large) ||
       Boolean(anime.bannerImage && isBrokenMockImageUrl(anime.bannerImage)) ||
       !anime.titles?.english;
+    const bypassProviderCache = forceRefresh || freshnessCheck.bypassCache;
 
     let episodes = db.episodes.getByAnime(id);
     const needsEpisodeRefresh =
@@ -57,19 +56,26 @@ export async function GET(
 
     // 2. Parallelize anime metadata and episodes fetches instead of waiting sequentially
     const [freshAnime, freshEpisodes] = await Promise.all([
-      isStale ? aggregator.getById(id, forceRefresh) : Promise.resolve(anime),
+      isStale ? aggregator.getById(id, bypassProviderCache) : Promise.resolve(anime),
       needsEpisodeRefresh
-        ? aggregator.getEpisodes(id, forceRefresh, !isStale && anime ? anime : undefined)
+        ? aggregator.getEpisodes(id, bypassProviderCache, !isStale && anime ? anime : undefined)
         : Promise.resolve(episodes)
     ]);
 
     if (isStale && freshAnime) {
-      anime = freshAnime;
-      db.anime.upsert(freshAnime);
+      anime = reconcileAnimeAiringState(freshAnime);
+      db.anime.upsert(anime);
+    } else if (anime) {
+      anime = reconcileAnimeAiringState(anime);
     }
 
     if (!anime) {
       return NextResponse.json({ error: 'Anime not found' }, { status: 404 });
+    }
+
+    const updatedRelations = reconcileRelationStatuses(anime.relations, (relId) => db.anime.get(relId));
+    if (updatedRelations !== anime.relations) {
+      anime = { ...anime, relations: updatedRelations };
     }
 
     if (needsEpisodeRefresh) {
