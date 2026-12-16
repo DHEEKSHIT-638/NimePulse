@@ -13,6 +13,7 @@ import { isTrackableAnime } from '@/lib/domain/trackability';
 import { OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { getClientTrackedIds, upsertClientTrack } from '@/lib/storage/clientVault';
 import { seedClientAnimePreview } from '@/lib/cache/clientDataCache';
+import { sanitizeHexColor } from '@/lib/security/validators';
 import { Plus, Check, Loader2, Tv, Film, Calendar } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -50,7 +51,7 @@ export function AnimeCard({
 
   const displayTitle = resolveDisplayTitle(anime, preferredTitleLanguage);
   const subTitle = resolveSubtitle(anime, displayTitle, preferredTitleLanguage);
-  const accentColor = anime.coverImage?.color || '#06B6D4';
+  const accentColor = sanitizeHexColor(anime.coverImage?.color, '#06B6D4');
   const detailHref = fromSource ? `/anime/${anime.id}?from=${fromSource}` : `/anime/${anime.id}`;
   const canTrack = isTrackableAnime(anime.status);
 

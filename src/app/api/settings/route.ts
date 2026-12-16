@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   readSafeJsonBody,
   safeErrorMessage,
@@ -36,7 +36,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`settings:patch:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`settings:patch:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 40
   });

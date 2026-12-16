@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
   readSafeJsonBody,
@@ -21,7 +21,7 @@ export async function PATCH(
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`library:patch:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`library:patch:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 60
   });
@@ -109,7 +109,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`library:delete:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`library:delete:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 60
   });

@@ -17,7 +17,7 @@ import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver
 import { getOriginSource, OriginPage, saveOriginSource } from '@/lib/domain/navigationContext';
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
 import { isTrackableAnime } from '@/lib/domain/trackability';
-import { isSafeHttpUrl } from '@/lib/security/validators';
+import { isSafeHttpUrl, sanitizeHexColor } from '@/lib/security/validators';
 import { getClientAnimePreview, getClientCached, setClientCached } from '@/lib/cache/clientDataCache';
 import { useIsomorphicLayoutEffect } from '@/lib/hooks/useIsomorphicLayoutEffect';
 import { readClientLibrary, upsertClientTrack } from '@/lib/storage/clientVault';
@@ -359,7 +359,7 @@ export function AnimeDetailClient({
 
   const displayTitle = resolveDisplayTitle(anime, titleLanguage);
   const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
-  const accentColor = anime.coverImage?.color || '#06B6D4';
+  const accentColor = sanitizeHexColor(anime.coverImage?.color, '#06B6D4');
   const canTrack = isTrackableAnime(anime.status);
 
   return (

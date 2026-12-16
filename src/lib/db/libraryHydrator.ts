@@ -1,18 +1,20 @@
 import { AnimeDatabase } from './index';
 import { getProviderAggregator } from '../providers/aggregator';
-import { AnimeWork } from '../types/anime';
 import { UserTrackingRecord } from '../types/library';
 import {
   isValidAnimeId,
   sanitizeIntRange,
+  sanitizeIsoDate,
   sanitizeScore,
   sanitizeText,
   sanitizeTrackingStatus
 } from '../security/validators';
 
 /**
- * Ingests client vault library entries (from Login/Register merge), preserving compact anime metadata
- * snapshots if valid and absent from local DB so tracked anime never render as orphaned IDs.
+ * Ingests client vault tracking entries cleanly using strictly whitelisted fields.
+ * Never trusts or stores client-supplied anime metadata objects into the shared server catalog cache
+ * (prevents cross-user metadata poisoning / XSS / mass assignment); missing anime entries are
+ * hydrated strictly from trusted upstream providers via `hydrateMissingLibraryMetadata`.
  */
 export function ingestClientLibraryRecords(
   db: AnimeDatabase,
@@ -28,32 +30,6 @@ export function ingestClientLibraryRecords(
     const item = rawItem as Record<string, unknown>;
     if (!isValidAnimeId(item.animeId)) continue;
 
-    // Seed anime metadata snapshot if the server DB doesn't have this show yet
-    if (!db.anime.get(item.animeId) && item.anime && typeof item.anime === 'object') {
-      const candidate = item.anime as Partial<AnimeWork>;
-      if (
-        candidate.id === item.animeId &&
-        typeof candidate.canonicalTitle === 'string' &&
-        candidate.canonicalTitle.trim().length > 0 &&
-        candidate.coverImage &&
-        typeof candidate.coverImage.large === 'string'
-      ) {
-        db.anime.upsert({
-          ...(candidate as AnimeWork),
-          id: item.animeId,
-          canonicalTitle: candidate.canonicalTitle.trim().slice(0, 200),
-          genres: Array.isArray(candidate.genres) ? candidate.genres.slice(0, 12) : [],
-          studios: Array.isArray(candidate.studios) ? candidate.studios.slice(0, 6) : [],
-          seasons: Array.isArray(candidate.seasons) ? candidate.seasons : [],
-          episodes: [],
-          relations: Array.isArray(candidate.relations) ? candidate.relations.slice(0, 25) : [],
-          externalLinks: Array.isArray(candidate.externalLinks) ? candidate.externalLinks.slice(0, 10) : [],
-          updatedAt: candidate.updatedAt || now,
-          createdAt: candidate.createdAt || now
-        });
-      }
-    }
-
     if (!db.library.get(userId, item.animeId)) {
       const rec: UserTrackingRecord = {
         id: `track-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -63,8 +39,8 @@ export function ingestClientLibraryRecords(
         episodesWatched: sanitizeIntRange(item.episodesWatched, 0, 5000, 0),
         userScore: sanitizeScore(item.userScore),
         notes: sanitizeText(item.notes, 2000),
-        startedAt: typeof item.startedAt === 'string' ? item.startedAt.slice(0, 64) : null,
-        completedAt: typeof item.completedAt === 'string' ? item.completedAt.slice(0, 64) : null,
+        startedAt: sanitizeIsoDate(item.startedAt),
+        completedAt: sanitizeIsoDate(item.completedAt),
         createdAt: now,
         updatedAt: now
       };

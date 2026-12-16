@@ -4,7 +4,7 @@ import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { SyncEngine } from '@/lib/sync/syncEngine';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { globalCache } from '@/lib/cache/memoryCache';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
   readSafeJsonBody,
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`sync:post:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`sync:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 12
   });
@@ -100,15 +100,27 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const limit = checkRateLimit(`sync:get:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const db = getDatabase();
   const syncEngine = getSyncEngine();
 
   const recentLogs = db.syncLogs.getRecent(15);
   const isSyncing = syncEngine.isSyncing();
 
-  return NextResponse.json({
-    isSyncing,
-    recentLogs
-  });
+  return NextResponse.json(
+    {
+      isSyncing,
+      recentSyncCount: recentLogs.length,
+      lastSyncAt: recentLogs[0]?.createdAt ?? null
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }

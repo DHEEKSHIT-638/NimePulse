@@ -42,9 +42,12 @@ export async function GET(request: NextRequest) {
 
   const res = new NextResponse(JSON.stringify(exportPayload, null, 2), {
     headers: {
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': `attachment; filename="nimepulse_backup_${Date.now()}.json"`,
-      'Cache-Control': 'private, no-store'
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Download-Options': 'noopen',
+      'Content-Security-Policy': "default-src 'none'"
     }
   });
 

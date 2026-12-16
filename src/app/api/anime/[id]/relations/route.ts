@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { getDatabase } from '@/lib/db';
 import { isValidAnimeId, safeErrorMessage } from '@/lib/security/validators';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 
 const NON_ANIME_FORMATS = new Set(['MANGA', 'NOVEL', 'ONE_SHOT']);
 
@@ -9,6 +10,14 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const limit = checkRateLimit(`anime:relations:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   const { id } = await params;
   if (!isValidAnimeId(id)) {
     return NextResponse.json({ error: 'Invalid anime identifier' }, { status: 400 });

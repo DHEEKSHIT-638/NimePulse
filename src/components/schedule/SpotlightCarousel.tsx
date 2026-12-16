@@ -11,6 +11,7 @@ import { RelationsTriggerButton } from '../anime/RelationsModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import { getClientTrackedIds } from '@/lib/storage/clientVault';
+import { sanitizeHexColor } from '@/lib/security/validators';
 import {
   ChevronLeft,
   ChevronRight,
@@ -339,7 +340,7 @@ export function SpotlightCarousel({
   if (count === 0) return null;
 
   const current = uniqueShows[safeCurrentIndex] || uniqueShows[0];
-  const accentColor = current.accentColor || '#06B6D4';
+  const accentColor = sanitizeHexColor(current.accentColor, '#06B6D4');
 
   const prevIndex = (safeCurrentIndex - 1 + count) % count;
   const nextIndex = (safeCurrentIndex + 1) % count;
@@ -367,7 +368,7 @@ export function SpotlightCarousel({
       { canonicalTitle: show.animeTitle, titles: show.animeTitles },
       titleLanguage
     );
-    const slideAccent = show.accentColor || '#06B6D4';
+    const slideAccent = sanitizeHexColor(show.accentColor, '#06B6D4');
     const tracked = show.isTracked || optimisticTracked.has(show.animeId);
     const isBusy = addingId === show.animeId;
 

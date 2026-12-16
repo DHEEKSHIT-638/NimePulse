@@ -10,6 +10,7 @@ import { resolveDisplayTitle } from '@/lib/domain/titleResolver';
 import { getOriginSource } from '@/lib/domain/navigationContext';
 import { groupAnimeRelations } from '@/lib/domain/relationGroups';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
+import { sanitizeHexColor } from '@/lib/security/validators';
 import {
   ChevronRight,
   Film,
@@ -165,7 +166,7 @@ export function RelationsModal({
 
   if (!isOpen || !mounted) return null;
 
-  const accent = accentColor || '#06B6D4';
+  const accent = sanitizeHexColor(accentColor, '#06B6D4');
 
   return createPortal(
     <div
@@ -305,7 +306,7 @@ export function RelationsModal({
                         { canonicalTitle: rel.title, titles: rel.titles },
                         titleLanguage
                       );
-                      const relAccent = rel.accentColor || '#06B6D4';
+                      const relAccent = sanitizeHexColor(rel.accentColor, '#06B6D4');
                       const origin = getOriginSource();
                       const relHref = origin ? `/anime/${rel.id}?from=${origin}` : `/anime/${rel.id}`;
 

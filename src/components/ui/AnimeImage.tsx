@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { isBrokenMockImageUrl } from '@/lib/domain/titleResolver';
+import { isSafeHttpUrl, sanitizeHexColor } from '@/lib/security/validators';
 import { Tv } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -23,6 +24,18 @@ interface AnimeImageProps {
   isBanner?: boolean;
 }
 
+function isSafeRootRelativeImage(candidate: string): boolean {
+  if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.startsWith('/\\')) {
+    return false;
+  }
+  if (/\s/.test(candidate)) return false;
+  for (let i = 0; i < candidate.length; i++) {
+    const code = candidate.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  return true;
+}
+
 export function AnimeImage({
   coverImage,
   src,
@@ -42,7 +55,12 @@ export function AnimeImage({
     ];
     const unique: string[] = [];
     for (const item of raw) {
-      if (item && !isBrokenMockImageUrl(item) && !unique.includes(item)) {
+      if (
+        item &&
+        !isBrokenMockImageUrl(item) &&
+        (isSafeHttpUrl(item) || isSafeRootRelativeImage(item)) &&
+        !unique.includes(item)
+      ) {
         unique.push(item);
       }
     }
@@ -58,7 +76,7 @@ export function AnimeImage({
   // Reset attempt index when image candidates change (e.g. carousel slide switch)
   const activeIndex = state.sig === urlSignature ? state.index : 0;
   const activeSrc = candidates[activeIndex];
-  const color = accentColor || coverImage?.color || '#6366F1';
+  const color = sanitizeHexColor(accentColor || coverImage?.color, '#6366F1');
 
   if (!activeSrc) {
     if (isBanner) {

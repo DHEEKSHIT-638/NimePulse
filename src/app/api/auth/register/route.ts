@@ -10,7 +10,7 @@ import {
   isValidUsername,
   normalizeUsername
 } from '@/lib/auth/password';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   readSafeJsonBody,
   safeErrorMessage,
@@ -25,9 +25,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`auth:register:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`auth:register:${getClientIp(request)}`, {
     windowMs: 60_000,
-    maxRequests: 10
+    maxRequests: 10,
+    tier: 'auth'
   });
   if (!limit.allowed) {
     return rateLimitResponse(limit.retryAfterSec, 'Too many registration attempts. Please wait a minute.');

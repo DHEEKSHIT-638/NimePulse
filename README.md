@@ -130,6 +130,8 @@ Key configuration options:
 - `ANILIST_API_URL`: Primary upstream GraphQL endpoint (`https://graphql.anilist.co`)
 - `KITSU_API_URL`: Fallback REST endpoint (`https://kitsu.io/api/edge`)
 - `SYNC_INTERVAL_MINUTES`: Frequency of background schedule checks (default: `15`)
+- `TRUST_PROXY` / `TRUSTED_PROXY_HEADER`: Direct self-hosted `pnpm start` runs `server.mjs`, which cryptographically authenticates the TCP socket IP per request. When deploying behind a reverse proxy (Nginx, Caddy, Cloudflare), configure the proxy to overwrite its client-IP header on every request (e.g. `proxy_set_header X-Real-IP $remote_addr;`), strip or overwrite any other forwarding headers (`X-Forwarded-For`, `CF-Connecting-IP`, `True-Client-IP`) at the proxy, set `TRUST_PROXY=true`, and set `TRUSTED_PROXY_HEADER` (required when `TRUST_PROXY=true`, e.g. `TRUSTED_PROXY_HEADER=x-real-ip` or `cf-connecting-ip`).
+- `ENABLE_HTTPS_UPGRADE`: Set to `true` only when terminating TLS/HTTPS in front of a self-hosted deployment so CSP adds `upgrade-insecure-requests` (enabled automatically on Vercel; leave `false` for HTTP-only `pnpm start`).
 
 ### Running the Development Server
 ```bash

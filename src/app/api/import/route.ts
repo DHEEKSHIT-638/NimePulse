@@ -3,12 +3,13 @@ import { getDatabase } from '@/lib/db';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord } from '@/lib/types/library';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
   readSafeJsonBody,
   safeErrorMessage,
   sanitizeIntRange,
+  sanitizeIsoDate,
   sanitizeScore,
   sanitizeSettingsPatch,
   sanitizeText,
@@ -18,13 +19,14 @@ import {
 
 const MAX_IMPORT_ITEMS = 500;
 const MAX_IMPORT_BYTES = 1_048_576; // 1 MiB max upload
+const MAX_UNCACHED_HYDRATIONS_PER_IMPORT = 25;
 
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`import:post:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`import:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 10
   });
@@ -60,16 +62,18 @@ export async function POST(request: NextRequest) {
     }
     const aggregator = getProviderAggregator();
     let importedCount = 0;
+    let uncachedLookups = 0;
 
     for (const rawItem of json.library) {
       if (!rawItem || typeof rawItem !== 'object') continue;
       const item = rawItem as Record<string, unknown>;
       if (!isValidAnimeId(item.animeId)) continue;
 
-      // Verify anime exists in local database or fetch it
+      // Verify anime exists in local database or fetch up to a bounded cap per upload
       let anime = db.anime.get(item.animeId);
-      if (!anime) {
-        anime = await aggregator.getById(item.animeId);
+      if (!anime && uncachedLookups < MAX_UNCACHED_HYDRATIONS_PER_IMPORT) {
+        uncachedLookups++;
+        anime = await aggregator.getById(item.animeId).catch(() => null);
         if (anime) {
           db.anime.upsert(anime);
         }
@@ -84,8 +88,8 @@ export async function POST(request: NextRequest) {
         episodesWatched: sanitizeIntRange(item.episodesWatched, 0, 5000, 0),
         userScore: sanitizeScore(item.userScore),
         notes: sanitizeText(item.notes, 2000),
-        startedAt: typeof item.startedAt === 'string' ? item.startedAt.slice(0, 64) : null,
-        completedAt: typeof item.completedAt === 'string' ? item.completedAt.slice(0, 64) : null,
+        startedAt: sanitizeIsoDate(item.startedAt),
+        completedAt: sanitizeIsoDate(item.completedAt),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };

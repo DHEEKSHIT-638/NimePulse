@@ -54,6 +54,7 @@ export function isSafeHttpUrl(url: unknown): url is string {
   if (!trimmed || /[\r\n]/.test(trimmed)) return false;
   try {
     const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return false;
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
@@ -64,6 +65,23 @@ export function sanitizeCssUrl(url: unknown): string | null {
   if (!isSafeHttpUrl(url)) return null;
   if (/["'()\\]/.test(url)) return null;
   return url;
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+
+export function sanitizeHexColor(value: unknown, fallback: string = '#06B6D4'): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+export function sanitizeIsoDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().slice(0, 64);
+  if (!trimmed) return null;
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
 }
 
 export function sanitizeText(value: unknown, maxLength: number = 500): string {
@@ -241,6 +259,7 @@ export async function readSafeJsonBody(
 
 /**
  * Verifies same-origin for mutating requests (CSRF defense-in-depth alongside SameSite cookies).
+ * Fails closed when Origin/Referer/Sec-Fetch-Site are all absent in non-test environments.
  */
 export function verifySameOrigin(request: NextRequest): boolean {
   if (process.env.NODE_ENV === 'test') return true;
@@ -248,38 +267,42 @@ export function verifySameOrigin(request: NextRequest): boolean {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
 
   const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
-  if (secFetchSite === 'cross-site') return false;
+  if (secFetchSite === 'cross-site' || secFetchSite === 'none') return false;
 
-  const host = (
-    request.headers.get('x-forwarded-host') ||
-    request.headers.get('host') ||
-    ''
-  )
-    .split(',')[0]
-    ?.trim()
-    .toLowerCase();
+  const trustForwarded = process.env.VERCEL === '1' || process.env.TRUST_PROXY === 'true';
+  const rawHost = trustForwarded
+    ? request.headers.get('x-forwarded-host') || request.headers.get('host') || ''
+    : request.headers.get('host') || '';
+  const host = rawHost.split(',')[0]?.trim().toLowerCase() || '';
 
-  if (!host) return true;
+  if (!host) return false;
 
-  const origin = request.headers.get('origin')?.trim();
-  if (origin) {
+  const isHttpsRequest =
+    request.nextUrl?.protocol === 'https:' ||
+    process.env.VERCEL === '1' ||
+    (trustForwarded && request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase() === 'https');
+
+  const matchesExpectedOrigin = (candidateUrl: string): boolean => {
     try {
-      const originHost = new URL(origin).host.toLowerCase();
-      return originHost === host;
+      const parsed = new URL(candidateUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      if (isHttpsRequest && parsed.protocol !== 'https:') return false;
+      return parsed.host.toLowerCase() === host;
     } catch {
       return false;
     }
+  };
+
+  const origin = request.headers.get('origin')?.trim();
+  if (origin) {
+    return matchesExpectedOrigin(origin);
   }
 
   const referer = request.headers.get('referer')?.trim();
   if (referer) {
-    try {
-      const refHost = new URL(referer).host.toLowerCase();
-      return refHost === host;
-    } catch {
-      return false;
-    }
+    return matchesExpectedOrigin(referer);
   }
 
-  return true;
+  // Only allow missing Origin/Referer if modern browser explicitly asserts same-origin
+  return secFetchSite === 'same-origin';
 }

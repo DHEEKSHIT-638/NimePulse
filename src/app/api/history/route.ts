@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { attachSessionCookie, getOrCreateUserId } from '@/lib/auth/session';
 import { dedupeHistoryList } from '@/lib/domain/searchHistory';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import { readSafeJsonBody, safeErrorMessage, verifySameOrigin } from '@/lib/security/validators';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`history:put:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`history:put:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 60
   });

@@ -1,5 +1,6 @@
 import { AnimeDatabase } from '../db';
 import { ProviderAggregator } from '../providers/aggregator';
+import { safeErrorMessage } from '../security/validators';
 import { AppNotification } from '../types/schedule';
 
 export interface SyncSingleResult {
@@ -123,7 +124,7 @@ export class SyncEngine {
         success: false,
         animeId,
         changesDetected: [],
-        error: err instanceof Error ? err.message : 'Sync failed'
+        error: safeErrorMessage(err, 'Sync failed')
       };
     }
   }

@@ -4,12 +4,13 @@ import { getStorageMode } from '@/lib/db/cloudStore';
 import { hydrateMissingLibraryMetadata, ingestClientLibraryRecords } from '@/lib/db/libraryHydrator';
 import { attachSessionCookie, getOrCreateUserId } from '@/lib/auth/session';
 import {
+  DUMMY_SCRYPT_HASH,
   isValidPassword,
   isValidUsername,
   normalizeUsername,
   verifyPassword
 } from '@/lib/auth/password';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   readSafeJsonBody,
   safeErrorMessage,
@@ -25,9 +26,10 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getClientIp(request);
-  const ipLimit = checkRateLimit(`auth:login:ip:${ip}`, {
+  const ipLimit = await checkDistributedRateLimit(`auth:login:ip:${ip}`, {
     windowMs: 60_000,
-    maxRequests: 12
+    maxRequests: 12,
+    tier: 'auth'
   });
   if (!ipLimit.allowed) {
     return rateLimitResponse(ipLimit.retryAfterSec, 'Too many sign-in attempts. Please wait a minute.');
@@ -52,9 +54,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const userLimit = checkRateLimit(`auth:login:user:${username.toLowerCase()}`, {
+    const userLimit = await checkDistributedRateLimit(`auth:login:user:${username.toLowerCase()}`, {
       windowMs: 300_000,
-      maxRequests: 15
+      maxRequests: 12,
+      tier: 'auth'
     });
     if (!userLimit.allowed) {
       return rateLimitResponse(userLimit.retryAfterSec, 'Too many attempts for this account. Try again shortly.');
@@ -63,6 +66,8 @@ export async function POST(request: NextRequest) {
     const db = getDatabase();
     const account = await db.hydrateAccountFromCloud(username);
     if (!account) {
+      // Equalize scrypt latency on unknown usernames to prevent timing side-channels
+      verifyPassword(typeof password === 'string' ? password : 'dummy_password', DUMMY_SCRYPT_HASH);
       return NextResponse.json(
         {
           code: 'ACCOUNT_NOT_FOUND',

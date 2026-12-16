@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { attachSessionCookie, getOrCreateUserId } from '@/lib/auth/session';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   readSafeJsonBody,
   safeErrorMessage,
@@ -12,9 +13,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`session:recovery:get:${ip}`, {
+  const limit = await checkDistributedRateLimit(`session:recovery:get:${ip}`, {
     windowMs: 60_000,
-    maxRequests: 30
+    maxRequests: 30,
+    tier: 'auth'
   });
   if (!limit.allowed) {
     return rateLimitResponse(limit.retryAfterSec);
@@ -25,6 +27,16 @@ export async function GET(request: NextRequest) {
     const db = getDatabase();
     if (!isNew) {
       await db.hydrateUserFromCloud(userId);
+    }
+    const account = await db.hydrateAccountByUserIdFromCloud(userId);
+    if (account) {
+      return NextResponse.json(
+        {
+          code: 'REGISTERED_ACCOUNT_USE_PASSWORD',
+          error: 'Registered accounts use password sign-in instead of guest vault recovery keys.'
+        },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      );
     }
     const recoveryKey = db.vaults.getOrCreateKey(userId);
     const shareId = db.shares.getOrCreateShareId(userId);
@@ -55,9 +67,10 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`session:recovery:post:${ip}`, {
+  const limit = await checkDistributedRateLimit(`session:recovery:post:${ip}`, {
     windowMs: 60_000,
-    maxRequests: 10
+    maxRequests: 10,
+    tier: 'auth'
   });
   if (!limit.allowed) {
     return rateLimitResponse(limit.retryAfterSec, 'Too many recovery attempts. Please wait a minute.');
@@ -76,6 +89,16 @@ export async function POST(request: NextRequest) {
       const { userId, isNew } = getOrCreateUserId(request);
       if (!isNew) {
         await db.hydrateUserFromCloud(userId);
+      }
+      const account = await db.hydrateAccountByUserIdFromCloud(userId);
+      if (account) {
+        return NextResponse.json(
+          {
+            code: 'REGISTERED_ACCOUNT_USE_PASSWORD',
+            error: 'Registered accounts use password sign-in instead of guest vault recovery keys.'
+          },
+          { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+        );
       }
       const previousKey = db.getRawData().userVaultKeys?.[userId] || null;
       const nextKey = db.vaults.rotateKey(userId);
@@ -100,11 +123,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const tokenDigest = crypto.createHash('sha256').update(token).digest('hex').slice(0, 24);
+    const keyLimit = await checkDistributedRateLimit(`session:recovery:key:${tokenDigest}`, {
+      windowMs: 60_000,
+      maxRequests: 5,
+      tier: 'auth'
+    });
+    if (!keyLimit.allowed) {
+      return rateLimitResponse(keyLimit.retryAfterSec, 'Too many attempts for this recovery key. Please wait.');
+    }
+
     const recoveredUserId = await db.resolveVaultFromCloud(token);
     if (!recoveredUserId) {
       return NextResponse.json(
         { error: 'Recovery key was not recognized or has been rotated.' },
         { status: 404 }
+      );
+    }
+
+    const registeredAccount = await db.hydrateAccountByUserIdFromCloud(recoveredUserId);
+    if (registeredAccount) {
+      return NextResponse.json(
+        {
+          code: 'REGISTERED_ACCOUNT_USE_PASSWORD',
+          error: 'Registered accounts cannot be recovered without password authentication.'
+        },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
       );
     }
 

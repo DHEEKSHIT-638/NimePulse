@@ -13,6 +13,7 @@ import { globalCache } from '../cache/memoryCache';
 import { extractEnglishFromSynonyms } from '../domain/titleResolver';
 import { reconcileEpisodes } from '../domain/episodeReconciler';
 import { fetchWithTimeout } from './fetchWithTimeout';
+import { sanitizeHexColor } from '../security/validators';
 
 const ANILIST_URL = process.env.ANILIST_API_URL || 'https://graphql.anilist.co';
 const FALLBACK_POSTER_URL = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx195516-MJpUZlOberqH.jpg';
@@ -107,7 +108,7 @@ function mapAniListRelationEdge(edge: AniListRelationEdge, isDirectRelation: boo
     seasonYear: node.seasonYear || null,
     episodes: node.episodes || null,
     coverImage: node.coverImage?.large || node.coverImage?.medium || null,
-    accentColor: node.coverImage?.color || null,
+    accentColor: node.coverImage?.color ? sanitizeHexColor(node.coverImage.color, '#06B6D4') : null,
     isDirectRelation
   };
 }
@@ -304,7 +305,7 @@ export function normalizeAniListMedia(media: AniListRawMedia): AnimeWork {
       extraLarge: media.coverImage?.extraLarge || undefined,
       large: media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || FALLBACK_POSTER_URL,
       medium: media.coverImage?.medium || media.coverImage?.large || undefined,
-      color: media.coverImage?.color || '#6366f1'
+      color: sanitizeHexColor(media.coverImage?.color, '#6366f1')
     },
     bannerImage: media.bannerImage || null,
     genres: media.genres || [],

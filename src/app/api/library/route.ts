@@ -4,7 +4,7 @@ import { hydrateMissingLibraryMetadata } from '@/lib/db/libraryHydrator';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
-import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
+import { checkDistributedRateLimit, checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
 import {
   isValidAnimeId,
   readSafeJsonBody,
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
   }
 
-  const limit = checkRateLimit(`library:post:${getClientIp(request)}`, {
+  const limit = await checkDistributedRateLimit(`library:post:${getClientIp(request)}`, {
     windowMs: 60_000,
     maxRequests: 60
   });

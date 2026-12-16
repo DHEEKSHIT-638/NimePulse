@@ -8,7 +8,6 @@ export interface WeeklySchedulePayload {
   days: DayScheduleGroup[];
   totalEvents: number;
   timezone: string;
-  userId: string;
 }
 
 export async function buildWeeklyScheduleData(options: {
@@ -88,7 +87,6 @@ export async function buildWeeklyScheduleData(options: {
   return {
     days,
     totalEvents: events.length,
-    timezone,
-    userId: options.userId
+    timezone
   };
 }

@@ -9,7 +9,7 @@ import { extractEnglishFromSynonyms, isBrokenMockImageUrl } from '../domain/titl
 import { isIncompleteEpisodeList } from '../domain/episodeReconciler';
 import { matchesFuzzyAnimeFilter } from '../domain/searchMatcher';
 import { dedupeHistoryList } from '../domain/searchHistory';
-import { isSafeIdentifier, isValidAnimeId } from '../security/validators';
+import { isSafeIdentifier, isValidAnimeId, sanitizeJsonObject } from '../security/validators';
 import {
   CloudUserBundle,
   UserAccountRecord,
@@ -89,7 +89,7 @@ export class AnimeDatabase {
 
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf-8');
-        const parsed = JSON.parse(raw) as DatabaseSchema;
+        const parsed = sanitizeJsonObject(JSON.parse(raw)) as DatabaseSchema;
 
         // Self-heal any poisoned mock image URLs or missing synonym English titles cached from earlier versions
         let mutated = false;
@@ -446,19 +446,16 @@ export class AnimeDatabase {
       this.persist();
       return shareId;
     },
-    resolveUserId: (shareIdOrLegacyId: string): string | null => {
-      if (!isSafeIdentifier(shareIdOrLegacyId)) return null;
-      const trimmed = shareIdOrLegacyId.trim();
+    resolveUserId: (shareId: string): string | null => {
+      if (!isSafeIdentifier(shareId)) return null;
+      const trimmed = shareId.trim();
+      if (!trimmed.startsWith('shr_')) return null;
       if (
         this.data.shareKeys &&
         Object.prototype.hasOwnProperty.call(this.data.shareKeys, trimmed)
       ) {
         const mapped = this.data.shareKeys[trimmed];
         return isSafeIdentifier(mapped) ? mapped : null;
-      }
-      // Legacy read-only share fallback ONLY if library exists directly under id
-      if (this.library.hasUser(trimmed)) {
-        return trimmed;
       }
       return null;
     }
@@ -613,8 +610,9 @@ export class AnimeDatabase {
   // Optional Cloud KV Sync Helpers (active when KV_REST_API_URL / UPSTASH_REDIS_REST_URL is configured)
   public async hydrateUserFromCloud(userId: string): Promise<void> {
     if (!isCloudKvEnabled() || !isSafeIdentifier(userId)) return;
-    const bundle = await kvGetJson<CloudUserBundle>(`np:userdata:${userId}`);
-    if (!bundle) return;
+    const rawBundle = await kvGetJson<CloudUserBundle>(`np:userdata:${userId}`);
+    if (!rawBundle) return;
+    const bundle = sanitizeJsonObject(rawBundle);
 
     if (bundle.library && typeof bundle.library === 'object') {
       if (!Object.prototype.hasOwnProperty.call(this.data.library, userId)) {
@@ -735,9 +733,10 @@ export class AnimeDatabase {
   }
 
   public async resolveShareFromCloud(shareId: string): Promise<string | null> {
+    if (!isSafeIdentifier(shareId) || !shareId.trim().startsWith('shr_')) return null;
     const local = this.shares.resolveUserId(shareId);
     if (local) return local;
-    if (!isCloudKvEnabled() || !isSafeIdentifier(shareId)) return null;
+    if (!isCloudKvEnabled()) return null;
 
     const mappedUserId = await kvGetJson<string>(`np:share:${shareId}`);
     if (mappedUserId && isSafeIdentifier(mappedUserId)) {

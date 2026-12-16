@@ -119,13 +119,31 @@ self.addEventListener('push', (event) => {
 });
 
 // Notification click event handler (opens app directly on mobile device)
+function resolveSafeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//') || rawUrl.startsWith('/\\')) {
+    return '/schedule';
+  }
+  for (let i = 0; i < rawUrl.length; i++) {
+    const code = rawUrl.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) {
+      return '/schedule';
+    }
+  }
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    if (parsed.origin !== self.location.origin) {
+      return '/schedule';
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '/schedule';
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const rawUrl = event.notification.data && event.notification.data.url;
-  const targetUrl =
-    typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')
-      ? rawUrl
-      : '/schedule';
+  const targetUrl = resolveSafeNotificationUrl(rawUrl);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

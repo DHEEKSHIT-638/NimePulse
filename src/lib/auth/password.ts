@@ -40,6 +40,12 @@ export function hashPassword(password: string): string {
 }
 
 /**
+ * Precomputed scrypt hash for constant-time timing parity when an account lookup misses.
+ */
+export const DUMMY_SCRYPT_HASH =
+  'scrypt$00112233445566778899aabbccddeeff$' + '00'.repeat(64);
+
+/**
  * Constant-time password verification against a stored scrypt hash.
  */
 export function verifyPassword(password: string, storedHash: string): boolean {
