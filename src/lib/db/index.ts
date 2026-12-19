@@ -45,6 +45,7 @@ const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
   enableAirAlerts: true,
   enableScheduleChangeAlerts: true,
   enableCountAnnouncementAlerts: true,
+  enableSeriesFinishedAlerts: true,
   notifyHoursBefore: 1,
   updatedAt: new Date().toISOString()
 });
@@ -370,12 +371,12 @@ export class AnimeDatabase {
       const list = this.notifications.list(userId);
       return list.filter((n) => !n.isRead);
     },
-    add: (notification: AppNotification): void => {
+    add: (notification: AppNotification): boolean => {
       const userId = isSafeIdentifier(notification.userId) ? notification.userId : 'local_user';
       if (!Object.prototype.hasOwnProperty.call(this.data.notifications, userId)) {
         this.data.notifications[userId] = [];
       }
-      // Deduplicate by type and animeId if created recently (<24h)
+      // Deduplicate by type, animeId, and episodeNumber
       const existing = this.data.notifications[userId].find(
         (n) =>
           n.animeId === notification.animeId &&
@@ -389,7 +390,9 @@ export class AnimeDatabase {
           this.data.notifications[userId] = this.data.notifications[userId].slice(0, 100);
         }
         this.persist();
+        return true;
       }
+      return false;
     },
     markAsRead: (notificationId: string, userId: string = 'local_user'): void => {
       if (!isSafeIdentifier(userId)) return;
@@ -409,6 +412,30 @@ export class AnimeDatabase {
         : [];
       list.forEach((n) => (n.isRead = true));
       this.persist();
+    },
+    delete: (notificationId: string, userId: string = 'local_user'): boolean => {
+      if (!isSafeIdentifier(userId)) return false;
+      const list = Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : [];
+      const next = list.filter((n) => n.id !== notificationId);
+      if (next.length === list.length) return false;
+      this.data.notifications[userId] = next;
+      this.persist();
+      return true;
+    },
+    clearRead: (userId: string = 'local_user'): number => {
+      if (!isSafeIdentifier(userId)) return 0;
+      const list = Object.prototype.hasOwnProperty.call(this.data.notifications, userId)
+        ? this.data.notifications[userId]
+        : [];
+      const next = list.filter((n) => !n.isRead);
+      const removed = list.length - next.length;
+      if (removed > 0) {
+        this.data.notifications[userId] = next;
+        this.persist();
+      }
+      return removed;
     }
   };
 

@@ -296,7 +296,8 @@ button,
   .sprite-action,
   .freq-bar,
   .card-enter,
-  .animate-shimmer {
+  .animate-shimmer,
+  .animate-slide-up {
     animation: none !important;
   }
   .chibi-twinkle {
@@ -315,4 +316,54 @@ button,
 *:focus-visible {
   outline: 2px solid #22D3EE;
   outline-offset: 2px;
+}
+
+/* Keyboard shortcut pills (ESC, ⌘K) only render on pointer-capable keyboard devices (PC/desktop/laptop) */
+.kbd-hint {
+  display: none;
+}
+
+.touch-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kbd-hint {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .touch-close-btn {
+    display: none;
+  }
+}
+
+/* Safe-area bottom padding for notched / home-indicator mobile devices */
+.safe-area-pb {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+/* Native slide-up animation for mobile banners without requiring tailwindcss-animate */
+@keyframes slideUpSoft {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUpSoft 260ms var(--ease-out) both;
+}
+
+/* Lift floating scroll-to-top button above the mobile PWA install banner when visible */
+@media (max-width: 767px) {
+  html[data-pwa-banner="true"] .scroll-top-fab {
+    bottom: 9.75rem;
+  }
 }

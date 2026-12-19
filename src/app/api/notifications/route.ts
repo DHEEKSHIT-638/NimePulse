@@ -88,11 +88,13 @@ export async function POST(request: NextRequest) {
       createdAt: new Date().toISOString()
     };
 
-    db.notifications.add(notif);
-    await db.syncUserToCloud(userId);
+    const created = db.notifications.add(notif);
+    if (created) {
+      await db.syncUserToCloud(userId);
+    }
 
     const res = NextResponse.json(
-      { success: true, notification: notif },
+      { success: true, created, notification: notif },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
     return isNew ? attachSessionCookie(res, userId, request) : res;
@@ -156,6 +158,64 @@ export async function PATCH(request: NextRequest) {
     console.error('[API /api/notifications] PATCH Error:', error);
     return NextResponse.json(
       { error: 'Failed to update notifications', message: safeErrorMessage(error, 'Failed to update notifications') },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: 'Cross-origin request blocked' }, { status: 403 });
+  }
+
+  const limit = await checkDistributedRateLimit(`notifications:delete:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const idParam = searchParams.get('id');
+    const clearReadParam = searchParams.get('clearRead') === 'true';
+
+    const { userId, isNew } = getOrCreateUserId(request);
+    const db = getDatabase();
+    if (!isNew) {
+      await db.hydrateUserFromCloud(userId);
+    }
+
+    if (clearReadParam) {
+      const removedCount = db.notifications.clearRead(userId);
+      if (removedCount > 0) {
+        await db.syncUserToCloud(userId);
+      }
+      const res = NextResponse.json(
+        { success: true, removedCount },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return isNew ? attachSessionCookie(res, userId, request) : res;
+    }
+
+    if (isSafeIdentifier(idParam)) {
+      const deleted = db.notifications.delete(idParam, userId);
+      if (deleted) {
+        await db.syncUserToCloud(userId);
+      }
+      const res = NextResponse.json(
+        { success: true, deleted, id: idParam },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+      return isNew ? attachSessionCookie(res, userId, request) : res;
+    }
+
+    return NextResponse.json({ error: 'Provide valid id or clearRead=true' }, { status: 400 });
+  } catch (error: unknown) {
+    console.error('[API /api/notifications] DELETE Error:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete notifications', message: safeErrorMessage(error, 'Failed to delete notifications') },
       { status: 500 }
     );
   }

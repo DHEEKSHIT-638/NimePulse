@@ -60,7 +60,7 @@ export function ScrollToTopButton() {
       aria-label="Scroll back to top"
       title="Back to top"
       className={clsx(
-        'fixed right-4 sm:right-6 bottom-20 md:bottom-6 z-40 group flex items-center gap-2 rounded-full bg-[#0C1224]/92 backdrop-blur-xl border border-cyan-400/40 text-slate-100 hover:text-white shadow-xl shadow-cyan-950/50 cursor-pointer active:scale-[0.96] transition-[opacity,transform,border-color,background-color] duration-200 ease-out min-h-[44px] px-2.5 sm:pr-3.5',
+        'scroll-top-fab fixed right-4 sm:right-6 bottom-20 md:bottom-6 z-40 group flex items-center gap-2 rounded-full bg-[#0C1224]/92 backdrop-blur-xl border border-cyan-400/40 text-slate-100 hover:text-white shadow-xl shadow-cyan-950/50 cursor-pointer active:scale-[0.96] transition-[opacity,transform,border-color,background-color,bottom] duration-200 ease-out min-h-[44px] px-2.5 sm:pr-3.5',
         isVisible
           ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
           : 'opacity-0 translate-y-3 scale-95 pointer-events-none'

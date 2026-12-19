@@ -1,9 +1,67 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { calculateCountdown, CountdownResult } from '@/lib/domain/scheduleCalculator';
+import React, { useSyncExternalStore } from 'react';
+import { calculateCountdown } from '@/lib/domain/scheduleCalculator';
 import { Radio } from 'lucide-react';
 import clsx from 'clsx';
+
+// Single shared 1-second ticker across all mounted CountdownClock instances
+// (replaces N per-card setInterval timers with 1 synchronized tick).
+let currentUnixSec = Math.floor(Date.now() / 1000);
+let sharedInterval: ReturnType<typeof setInterval> | null = null;
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  currentUnixSec = Math.floor(Date.now() / 1000);
+  listeners.forEach((listener) => listener());
+}
+
+function startSharedClock() {
+  if (typeof window === 'undefined' || sharedInterval || document.hidden) return;
+  sharedInterval = setInterval(notifyListeners, 1000);
+}
+
+function stopSharedClock() {
+  if (sharedInterval) {
+    clearInterval(sharedInterval);
+    sharedInterval = null;
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    stopSharedClock();
+  } else {
+    notifyListeners();
+    if (listeners.size > 0) {
+      startSharedClock();
+    }
+  }
+}
+
+function subscribeToSharedClock(listener: () => void): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1 && typeof window !== 'undefined') {
+    currentUnixSec = Math.floor(Date.now() / 1000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startSharedClock();
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      stopSharedClock();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+  };
+}
+
+function getSharedClockSnapshot(): number {
+  return currentUnixSec;
+}
+
+function getServerClockSnapshot(): number {
+  return currentUnixSec;
+}
 
 interface CountdownClockProps {
   airingAtUnix: number;
@@ -18,46 +76,12 @@ export function CountdownClock({
   showIcon = true,
   size = 'md'
 }: CountdownClockProps) {
-  const [countdown, setCountdown] = useState<CountdownResult>(() =>
-    calculateCountdown(airingAtUnix)
+  const nowUnix = useSyncExternalStore(
+    subscribeToSharedClock,
+    getSharedClockSnapshot,
+    getServerClockSnapshot
   );
-
-  useEffect(() => {
-    setCountdown(calculateCountdown(airingAtUnix));
-
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    const startTick = () => {
-      if (interval || document.hidden) return;
-      interval = setInterval(() => {
-        setCountdown(calculateCountdown(airingAtUnix));
-      }, 1000);
-    };
-
-    const stopTick = () => {
-      if (interval) {
-        clearInterval(interval);
-        interval = null;
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        stopTick();
-      } else {
-        setCountdown(calculateCountdown(airingAtUnix));
-        startTick();
-      }
-    };
-
-    document.addEventListener('visibilitychange', onVisibility);
-    startTick();
-
-    return () => {
-      stopTick();
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [airingAtUnix]);
+  const countdown = calculateCountdown(airingAtUnix, nowUnix);
 
   if (countdown.isOverdue) {
     return (

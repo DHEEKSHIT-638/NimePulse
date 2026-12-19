@@ -107,6 +107,7 @@ export function ExploreClient({
   const [hasRestoredInit, setHasRestoredInit] = useState(false);
   const pendingScrollYRef = useRef<number | null>(null);
   const skippedFirstFetchRef = useRef(initialResults.length > 0);
+  const hasLoadedTrackedIdsRef = useRef(initialTrackedIds.length > 0);
 
   useIsomorphicLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -177,19 +178,26 @@ export function ExploreClient({
         });
         if (forceRefresh) params.set('refresh', '1');
 
+        const shouldFetchLibrary = forceRefresh || !hasLoadedTrackedIdsRef.current;
         const [libRes, res] = await Promise.all([
-          fetch('/api/library', { cache: 'no-store' }),
+          shouldFetchLibrary ? fetch('/api/library', { cache: 'no-store' }) : Promise.resolve(null),
           fetch(`/api/anime/explore?${params.toString()}`, {
             cache: forceRefresh ? 'no-store' : 'default'
           })
         ]);
 
-        const [libData, data] = await Promise.all([libRes.json(), res.json()]);
-        const ids = new Set<string>(getClientTrackedIds());
-        for (const t of libData.library || []) {
-          if (t?.animeId) ids.add(t.animeId);
+        const [libData, data] = await Promise.all([
+          libRes ? libRes.json() : Promise.resolve(null),
+          res.json()
+        ]);
+        if (libData) {
+          hasLoadedTrackedIdsRef.current = true;
+          const ids = new Set<string>(getClientTrackedIds());
+          for (const t of libData.library || []) {
+            if (t?.animeId) ids.add(t.animeId);
+          }
+          setTrackedIds(ids);
         }
-        setTrackedIds(ids);
         const results = data.results || [];
         setAnimeList(results);
         if (results.length > 0) {

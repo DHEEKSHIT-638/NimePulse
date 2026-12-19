@@ -240,15 +240,27 @@ export function SearchModal({ isOpen, onClose, onAddedToLibrary }: SearchModalPr
           {isLoading && <Loader2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />}
           {query && !isLoading && (
             <button
+              type="button"
               onClick={() => setQuery('')}
+              aria-label="Clear search"
               className="text-slate-400 hover:text-white p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <span className="text-[10px] bg-black/60 border border-white/10 text-slate-400 px-2 py-0.5 rounded font-mono-numbers">
+          <kbd className="kbd-hint text-[10px] bg-black/60 border border-white/10 text-slate-400 px-2 py-0.5 rounded font-mono-numbers shrink-0">
             ESC
-          </span>
+          </kbd>
+          {!query && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close search"
+              className="touch-close-btn text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/[0.06] cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Results Body */}

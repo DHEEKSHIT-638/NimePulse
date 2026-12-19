@@ -77,7 +77,7 @@ export default function SettingsPage() {
     );
   }
 
-  const timezones = [
+  const pinnedTimezones = [
     { label: 'Asia/Kolkata (IST • UTC+5:30)', value: 'Asia/Kolkata' },
     { label: 'Asia/Calcutta (IST • UTC+5:30)', value: 'Asia/Calcutta' },
     { label: 'Asia/Tokyo (JST • UTC+9:00)', value: 'Asia/Tokyo' },
@@ -90,6 +90,35 @@ export default function SettingsPage() {
     { label: 'Australia/Sydney (AEST)', value: 'Australia/Sydney' },
     { label: 'UTC (Coordinated Universal Time)', value: 'UTC' }
   ];
+
+  const pinnedSet = new Set(pinnedTimezones.map((t) => t.value));
+  const browserTz = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  })();
+
+  const allIanaTimezones: string[] = (() => {
+    try {
+      const supportedValuesOf = (Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] })
+        .supportedValuesOf;
+      if (typeof supportedValuesOf === 'function') {
+        return supportedValuesOf('timeZone').filter((tz) => !pinnedSet.has(tz));
+      }
+    } catch {
+      // Fallback to pinned list on older runtimes
+    }
+    return [];
+  })();
+
+  if (settings.preferredTimezone && !pinnedSet.has(settings.preferredTimezone) && !allIanaTimezones.includes(settings.preferredTimezone)) {
+    allIanaTimezones.unshift(settings.preferredTimezone);
+  }
+  if (browserTz && !pinnedSet.has(browserTz) && !allIanaTimezones.includes(browserTz)) {
+    allIanaTimezones.unshift(browserTz);
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-7">
@@ -199,11 +228,22 @@ export default function SettingsPage() {
             aria-label="Broadcast schedule timezone"
             className="w-full bg-black/50 border border-white/10 rounded-xl p-3 text-sm text-slate-100 font-mono-numbers focus:outline-none focus:border-cyan-500 cursor-pointer"
           >
-            {timezones.map((tz) => (
-              <option key={tz.value} value={tz.value} className="bg-[#0B0E17]">
-                {tz.label}
-              </option>
-            ))}
+            <optgroup label="Common Timezones" className="bg-[#0B0E17] text-slate-300">
+              {pinnedTimezones.map((tz) => (
+                <option key={tz.value} value={tz.value} className="bg-[#0B0E17] text-slate-100">
+                  {tz.label}
+                </option>
+              ))}
+            </optgroup>
+            {allIanaTimezones.length > 0 && (
+              <optgroup label="All World Timezones (IANA)" className="bg-[#0B0E17] text-slate-300">
+                {allIanaTimezones.map((tz) => (
+                  <option key={tz} value={tz} className="bg-[#0B0E17] text-slate-100">
+                    {tz}{tz === browserTz ? ' (Detected)' : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
 
@@ -297,6 +337,42 @@ export default function SettingsPage() {
                 className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-400 cursor-pointer accent-cyan-500 shrink-0"
               />
             </label>
+
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:bg-white/[0.05] transition-colors">
+              <div>
+                <div className="text-xs font-semibold text-slate-200">Series Finished Airing Alerts</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Alert when a tracked anime completes its entire broadcast run
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.enableSeriesFinishedAlerts !== false}
+                onChange={(e) => handleUpdate({ enableSeriesFinishedAlerts: e.target.checked })}
+                className="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 cursor-pointer accent-emerald-500 shrink-0"
+              />
+            </label>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
+              <div>
+                <div className="text-xs font-semibold text-slate-200">Airing Alert Window</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Trigger episode alerts when broadcast is within this many hours
+                </div>
+              </div>
+              <select
+                aria-label="Airing alert window in hours before broadcast"
+                value={settings.notifyHoursBefore || 1}
+                onChange={(e) => handleUpdate({ notifyHoursBefore: Number(e.target.value) })}
+                className="bg-black/50 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-slate-100 font-mono-numbers focus:outline-none focus:border-cyan-500 cursor-pointer shrink-0"
+              >
+                {[1, 2, 3, 6, 12, 24, 48, 72].map((hours) => (
+                  <option key={hours} value={hours} className="bg-[#0B0E17]">
+                    {hours === 1 ? '1 hour before' : `${hours} hours before`}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </div>

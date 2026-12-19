@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   FINALE_SETTLE_GRACE_SEC,
+  findUpcomingSequel,
+  isAnimeCompletelyAired,
   needsAnimeMetadataRefresh,
   pickFresherAnimeMetadata,
   reconcileAnimeAiringState
@@ -275,5 +277,62 @@ describe('Airing Status Lifecycle & Stale Releasing Resolution', () => {
     expect(records[0].anime?.status).toBe('FINISHED');
     expect(records[0].anime?.nextEpisode).toBeNull();
     expect(db.anime.get('al-212888')?.status).toBe('FINISHED');
+
+    // Also emits a deduplicated SERIES_FINISHED notification for the tracker
+    const notifs = db.notifications.list('usr_lib_test');
+    expect(notifs.some((n) => n.type === 'SERIES_FINISHED' && n.animeId === 'al-212888')).toBe(true);
+    expect(isAnimeCompletelyAired(records[0].anime)).toBe(true);
+  });
+
+  it('identifies completely aired anime accurately via isAnimeCompletelyAired', () => {
+    const finaleAirUnix = 1797172200;
+    expect(isAnimeCompletelyAired(null)).toBe(false);
+    expect(
+      isAnimeCompletelyAired(
+        makeAnime({
+          status: 'RELEASING',
+          episodesAnnounced: 12,
+          nextEpisode: { episodeNumber: 12, airingAtUnix: finaleAirUnix, certainty: 'CONFIRMED' }
+        }),
+        finaleAirUnix + FINALE_SETTLE_GRACE_SEC + 60
+      )
+    ).toBe(true);
+    expect(
+      isAnimeCompletelyAired(
+        makeAnime({
+          status: 'RELEASING',
+          episodesAnnounced: 12,
+          nextEpisode: { episodeNumber: 8, airingAtUnix: finaleAirUnix, certainty: 'CONFIRMED' }
+        }),
+        finaleAirUnix
+      )
+    ).toBe(false);
+    expect(isAnimeCompletelyAired(makeAnime({ status: 'FINISHED', nextEpisode: null }))).toBe(true);
+    expect(isAnimeCompletelyAired(makeAnime({ status: 'CANCELLED', nextEpisode: null }))).toBe(false);
+  });
+
+  it('detects announced or airing direct sequels via findUpcomingSequel', () => {
+    expect(findUpcomingSequel(null)).toBeNull();
+    expect(
+      findUpcomingSequel(
+        makeAnime({
+          status: 'FINISHED',
+          relations: [
+            { id: 'al-1', relationType: 'PREQUEL', title: 'S0', format: 'TV', status: 'FINISHED' },
+            { id: 'al-2', relationType: 'SEQUEL', title: 'S2', format: 'TV', status: 'FINISHED' }
+          ]
+        })
+      )
+    ).toBeNull();
+    const found = findUpcomingSequel(
+      makeAnime({
+        status: 'FINISHED',
+        relations: [
+          { id: 'al-3', relationType: 'SEQUEL', title: 'Overgeared Season 2', format: 'TV', status: 'NOT_YET_RELEASED' }
+        ]
+      })
+    );
+    expect(found?.id).toBe('al-3');
+    expect(found?.title).toBe('Overgeared Season 2');
   });
 });

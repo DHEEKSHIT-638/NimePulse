@@ -78,10 +78,22 @@ export function PwaRegister() {
     localStorage.setItem('nimepulse_pwa_dismissed', 'true');
   };
 
+  useEffect(() => {
+    const visible = showInstallBanner && !isInstalled;
+    if (visible) {
+      document.documentElement.setAttribute('data-pwa-banner', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-pwa-banner');
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-pwa-banner');
+    };
+  }, [showInstallBanner, isInstalled]);
+
   if (!showInstallBanner || isInstalled) return null;
 
   return (
-    <div className="md:hidden fixed bottom-[76px] left-3 right-3 z-50 p-3.5 rounded-2xl bg-[#090C16]/95 border border-cyan-500/30 backdrop-blur-2xl shadow-2xl shadow-cyan-950/60 animate-in slide-in-from-bottom-5 duration-300">
+    <div className="md:hidden fixed bottom-[76px] left-3 right-3 z-50 p-3.5 rounded-2xl bg-[#090C16]/95 border border-cyan-500/30 backdrop-blur-2xl shadow-2xl shadow-cyan-950/60 animate-slide-up">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <img

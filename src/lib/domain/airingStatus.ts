@@ -197,6 +197,36 @@ export function reconcileRelationStatuses(
 }
 
 /**
+ * Returns true when an anime has completely finished its broadcast run
+ * (either reported FINISHED upstream or settled past its final announced episode).
+ */
+export function isAnimeCompletelyAired(
+  anime: AnimeWork | null | undefined,
+  nowUnix: number = Math.floor(Date.now() / 1000)
+): boolean {
+  if (!anime) return false;
+  return reconcileAnimeAiringState(anime, nowUnix).status === 'FINISHED';
+}
+
+/**
+ * Finds an announced or currently airing direct sequel relation for a finished anime.
+ */
+export function findUpcomingSequel(
+  anime: AnimeWork | null | undefined
+): AnimeRelation | null {
+  if (!anime || !Array.isArray(anime.relations) || anime.relations.length === 0) {
+    return null;
+  }
+  return (
+    anime.relations.find(
+      (rel) =>
+        rel.relationType === 'SEQUEL' &&
+        (rel.status === 'NOT_YET_RELEASED' || rel.status === 'RELEASING')
+    ) || null
+  );
+}
+
+/**
  * Picks whichever AnimeWork metadata snapshot is fresher when merging client and server tracking records.
  */
 export function pickFresherAnimeMetadata(

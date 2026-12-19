@@ -33,6 +33,7 @@ export interface UserSettings {
   enableAirAlerts: boolean;
   enableScheduleChangeAlerts: boolean;
   enableCountAnnouncementAlerts: boolean;
+  enableSeriesFinishedAlerts?: boolean;
   notifyHoursBefore: number;     // e.g. 1 hour before
   updatedAt: string;
 }

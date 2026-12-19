@@ -1,5 +1,6 @@
 import { AnimeDatabase } from '../db';
 import { ProviderAggregator } from '../providers/aggregator';
+import { findUpcomingSequel, reconcileAnimeAiringState } from '../domain/airingStatus';
 import { safeErrorMessage } from '../security/validators';
 import { AppNotification } from '../types/schedule';
 
@@ -37,8 +38,8 @@ export class SyncEngine {
     const changes: string[] = [];
 
     try {
-      const fresh = await this.aggregator.getById(animeId, bypassCache);
-      if (!fresh) {
+      const rawFresh = await this.aggregator.getById(animeId, bypassCache);
+      if (!rawFresh) {
         this.db.syncLogs.add({
           id: `sync-${Date.now()}-${animeId}`,
           animeId,
@@ -50,6 +51,9 @@ export class SyncEngine {
         });
         return { success: true, animeId, changesDetected: [] };
       }
+
+      const fresh = reconcileAnimeAiringState(rawFresh);
+      let transitionedToFinished = false;
 
       if (existing) {
         // 1. Detect schedule change / delay
@@ -72,6 +76,9 @@ export class SyncEngine {
         // 3. Detect status change
         if (existing.status !== fresh.status) {
           changes.push(`Status changed from ${existing.status} to ${fresh.status}`);
+          if (fresh.status === 'FINISHED') {
+            transitionedToFinished = true;
+          }
         }
 
         // 4. Detect new episode progression
@@ -94,8 +101,15 @@ export class SyncEngine {
       }
 
       // If changes occurred, notify users tracking this anime
-      if (changes.length > 0) {
-        this.notifyTrackers(fresh.id, fresh.canonicalTitle, changes);
+      if (transitionedToFinished) {
+        const sequel = findUpcomingSequel(fresh);
+        this.notifySeriesFinished(fresh.id, fresh.canonicalTitle, fresh.episodesAnnounced, sequel?.title);
+      }
+      const nonFinishChanges = transitionedToFinished
+        ? changes.filter((c) => !c.includes('to FINISHED'))
+        : changes;
+      if (nonFinishChanges.length > 0) {
+        this.notifyTrackers(fresh.id, fresh.canonicalTitle, nonFinishChanges);
       }
 
       this.db.syncLogs.add({
@@ -176,6 +190,39 @@ export class SyncEngine {
       };
     } finally {
       this.locking = false;
+    }
+  }
+
+  private notifySeriesFinished(
+    animeId: string,
+    animeTitle: string,
+    totalEpisodes: number | null,
+    sequelTitle?: string
+  ): void {
+    const rawDb = this.db.getRawData();
+    const userIds = Object.keys(rawDb.library);
+    if (!userIds.includes('local_user')) userIds.push('local_user');
+
+    const epText = totalEpisodes ? `All ${totalEpisodes} episodes` : 'All episodes';
+    const sequelNote = sequelTitle ? ` Upcoming sequel announced: ${sequelTitle}.` : '';
+    for (const u of userIds) {
+      const userTrack = this.db.library.get(u, animeId);
+      if (!userTrack) continue;
+      const settings = this.db.settings.get(u);
+      if (settings.enableSeriesFinishedAlerts === false) continue;
+
+      const notif: AppNotification = {
+        id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        userId: u,
+        animeId,
+        animeTitle,
+        type: 'SERIES_FINISHED',
+        title: `Finished Airing: ${animeTitle}`,
+        message: `${epText} of ${animeTitle} have finished airing. Find it in your Finished Airing filter.${sequelNote}`,
+        isRead: false,
+        createdAt: new Date().toISOString()
+      };
+      this.db.notifications.add(notif);
     }
   }
 

@@ -216,7 +216,7 @@ export function Navbar() {
               <Search className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform duration-200" />
               <span className="hidden lg:inline text-slate-300 group-hover:text-white">Search anime intelligence...</span>
               <span className="inline lg:hidden text-slate-300">Search...</span>
-              <kbd className="hidden sm:inline text-[9px] bg-black/60 border border-white/10 px-1.5 py-0.5 rounded text-cyan-300 font-mono-numbers">
+              <kbd className="kbd-hint text-[9px] bg-black/60 border border-white/10 px-1.5 py-0.5 rounded text-cyan-300 font-mono-numbers">
                 ⌘K
               </kbd>
             </button>

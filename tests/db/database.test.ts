@@ -183,6 +183,22 @@ describe('AnimeDatabase Persistent Repository', () => {
     db.notifications.markAsRead('notif-1');
     const unreadAfter = db.notifications.getUnread('local_user');
     expect(unreadAfter.length).toBe(0);
+
+    db.notifications.add({
+      id: 'notif-2',
+      userId: 'local_user',
+      animeId: 'al-195517',
+      animeTitle: 'Another Show',
+      type: 'SERIES_FINISHED',
+      title: 'Finished Airing: Another Show',
+      message: 'All episodes finished.',
+      isRead: false,
+      createdAt: new Date().toISOString()
+    });
+    expect(db.notifications.clearRead('local_user')).toBe(1);
+    expect(db.notifications.list('local_user')).toHaveLength(1);
+    expect(db.notifications.delete('notif-2', 'local_user')).toBe(true);
+    expect(db.notifications.list('local_user')).toHaveLength(0);
   });
 
   it('creates, resolves, and rotates private vault recovery keys safely', () => {

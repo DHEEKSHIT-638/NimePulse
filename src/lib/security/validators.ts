@@ -31,7 +31,8 @@ const VALID_NOTIFICATION_TYPES = new Set<NotificationType>([
   'SCHEDULE_CHANGE',
   'DELAY_ANNOUNCED',
   'COUNT_ANNOUNCED',
-  'STATUS_CHANGE'
+  'STATUS_CHANGE',
+  'SERIES_FINISHED'
 ]);
 
 export function isSafeIdentifier(value: unknown): value is string {
@@ -179,6 +180,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<UserSettings> {
   }
   if (typeof raw.enableCountAnnouncementAlerts === 'boolean') {
     clean.enableCountAnnouncementAlerts = raw.enableCountAnnouncementAlerts;
+  }
+  if (typeof raw.enableSeriesFinishedAlerts === 'boolean') {
+    clean.enableSeriesFinishedAlerts = raw.enableSeriesFinishedAlerts;
   }
   if (raw.notifyHoursBefore !== undefined) {
     clean.notifyHoursBefore = sanitizeIntRange(raw.notifyHoursBefore, 1, 72, 1);

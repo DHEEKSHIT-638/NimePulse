@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/db';
 import { hydrateMissingLibraryMetadata, refreshStaleLibraryAnime } from '@/lib/db/libraryHydrator';
 import { getProviderAggregator } from '@/lib/providers/aggregator';
+import { isAnimeCompletelyAired } from '@/lib/domain/airingStatus';
 import { UserTrackingRecord, UserTrackingStatus } from '@/lib/types/library';
 import { getOrCreateUserId, attachSessionCookie } from '@/lib/auth/session';
 import { checkDistributedRateLimit, checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/security/rateLimiter';
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const statusParam = searchParams.get('status') as UserTrackingStatus | 'ALL' | null;
+  const statusParam = searchParams.get('status') as UserTrackingStatus | 'ALL' | 'FULLY_AIRED' | null;
   const { userId, isNew } = getOrCreateUserId(request);
   const db = getDatabase();
   if (!isNew) {
@@ -43,9 +44,12 @@ export async function GET(request: NextRequest) {
     void db.syncUserToCloud(userId);
   }
 
-  const filtered = statusParam && statusParam !== 'ALL'
-    ? all.filter((r) => r.status === statusParam)
-    : all;
+  const filtered =
+    statusParam === 'FULLY_AIRED'
+      ? all.filter((r) => isAnimeCompletelyAired(r.anime))
+      : statusParam && statusParam !== 'ALL'
+      ? all.filter((r) => r.status === statusParam)
+      : all;
 
   const shareId = db.shares.getOrCreateShareId(userId);
   const res = NextResponse.json(

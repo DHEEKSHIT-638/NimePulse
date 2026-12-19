@@ -5,6 +5,7 @@ import {
   isValidAnimeId,
   isValidTimezone,
   sanitizeCssUrl,
+  sanitizeNotificationType,
   sanitizeScore,
   sanitizeSettingsPatch,
   sanitizeText
@@ -54,5 +55,7 @@ describe('Security Validators & Sanitizers', () => {
     expect(sanitizeScore(11)).toBeNull();
     expect(sanitizeScore(9)).toBe(9);
     expect(sanitizeText('hi\u0000there', 10)).toBe('hithere');
+    expect(sanitizeNotificationType('SERIES_FINISHED')).toBe('SERIES_FINISHED');
+    expect(sanitizeSettingsPatch({ enableSeriesFinishedAlerts: false }).enableSeriesFinishedAlerts).toBe(false);
   });
 });

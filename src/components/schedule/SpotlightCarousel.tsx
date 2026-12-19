@@ -61,7 +61,12 @@ export function SpotlightCarousel({
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const wheelAccumRef = useRef(0);
+  const wheelLockedRef = useRef(false);
+  const wheelIdleTimerRef = useRef<number | null>(null);
+  const wheelLockTimerRef = useRef<number | null>(null);
   const isSlidingRef = useRef(false);
   const pendingCommitRef = useRef<number | null>(null);
   const slideTimeoutRef = useRef<number | null>(null);
@@ -75,6 +80,8 @@ export function SpotlightCarousel({
       window.removeEventListener('nimepulse:library-changed', sync);
       if (suppressTimerRef.current) window.clearTimeout(suppressTimerRef.current);
       if (slideTimeoutRef.current) window.clearTimeout(slideTimeoutRef.current);
+      if (wheelIdleTimerRef.current) window.clearTimeout(wheelIdleTimerRef.current);
+      if (wheelLockTimerRef.current) window.clearTimeout(wheelLockTimerRef.current);
     };
   }, []);
 
@@ -220,6 +227,82 @@ export function SpotlightCarousel({
     el.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
     el.style.transform = 'translate3d(-100%, 0, 0)';
   }, [count]);
+
+  // Desktop trackpad two-finger horizontal scroll (non-passive so browser swipe-back is prevented)
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || count <= 1) return;
+
+    const WHEEL_TRIGGER_PX = 55;
+    const WHEEL_IDLE_RESET_MS = 140;
+    const WHEEL_LOCK_COOLDOWN_MS = 420;
+
+    const handleWheel = (e: WheelEvent) => {
+      // Allow Shift+Scroll vertical wheel to scrub horizontally for mouse users
+      const deltaX = Math.abs(e.deltaX) > 0 ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      const deltaY = e.shiftKey && Math.abs(e.deltaX) === 0 ? 0 : e.deltaY;
+
+      // Ignore predominantly vertical scrolling so normal page scroll is never hijacked
+      if (Math.abs(deltaX) <= Math.abs(deltaY) || Math.abs(deltaX) < 1.5) {
+        return;
+      }
+
+      e.preventDefault();
+
+      // Normalize line/page wheel units into approximate pixels
+      const unitScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.offsetWidth || 400 : 1;
+      const scaledDelta = deltaX * unitScale;
+
+      if (wheelIdleTimerRef.current) {
+        window.clearTimeout(wheelIdleTimerRef.current);
+      }
+
+      if (wheelLockedRef.current) {
+        // Extend idle reset while trackpad inertia keeps streaming
+        wheelIdleTimerRef.current = window.setTimeout(() => {
+          wheelAccumRef.current = 0;
+          wheelLockedRef.current = false;
+        }, WHEEL_IDLE_RESET_MS);
+        return;
+      }
+
+      wheelAccumRef.current += scaledDelta;
+
+      // Subtle 1:1 rubber-banded direct feedback before crossing the commit threshold
+      const trackEl = trackRef.current;
+      if (trackEl && !isSlidingRef.current) {
+        const clampedOffset = Math.max(-72, Math.min(72, -wheelAccumRef.current * 0.65));
+        trackEl.style.transition = 'none';
+        trackEl.style.transform = `translate3d(calc(-100% + ${clampedOffset}px), 0, 0)`;
+      }
+
+      if (Math.abs(wheelAccumRef.current) >= WHEEL_TRIGGER_PX) {
+        const dir: 1 | -1 = wheelAccumRef.current > 0 ? 1 : -1;
+        wheelAccumRef.current = 0;
+        wheelLockedRef.current = true;
+        animateToSlide(dir);
+
+        if (wheelLockTimerRef.current) {
+          window.clearTimeout(wheelLockTimerRef.current);
+        }
+        wheelLockTimerRef.current = window.setTimeout(() => {
+          wheelLockedRef.current = false;
+        }, WHEEL_LOCK_COOLDOWN_MS);
+      } else {
+        wheelIdleTimerRef.current = window.setTimeout(() => {
+          wheelAccumRef.current = 0;
+          if (!isSlidingRef.current && !dragRef.current) {
+            snapTrackBack();
+          }
+        }, WHEEL_IDLE_RESET_MS);
+      }
+    };
+
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener('wheel', handleWheel);
+    };
+  }, [count, animateToSlide, snapTrackBack]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (count <= 1) return;
@@ -646,7 +729,7 @@ export function SpotlightCarousel({
             <span className="truncate">Live Spotlight</span>
           </span>
           <span className="hidden md:inline text-[11px] font-mono-numbers text-slate-300/80">
-            Swipe or use arrows to browse airing highlights
+            Scroll, swipe, or use arrows to browse airing highlights
           </span>
         </div>
 
@@ -673,12 +756,13 @@ export function SpotlightCarousel({
 
       {/* Horizontal Conveyor Swipe Viewport */}
       <div
+        ref={viewportRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => finishDrag(e, false)}
         onPointerCancel={(e) => finishDrag(e, true)}
         onClickCapture={handleClickCapture}
-        className="relative z-10 overflow-x-clip touch-pan-y select-none"
+        className="relative z-10 overflow-x-clip touch-pan-y overscroll-x-contain select-none"
       >
         <div
           ref={trackRef}

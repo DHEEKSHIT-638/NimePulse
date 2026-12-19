@@ -1,8 +1,9 @@
 import { AnimeDatabase } from './index';
 import { getProviderAggregator } from '../providers/aggregator';
-import { needsAnimeMetadataRefresh, reconcileAnimeAiringState } from '../domain/airingStatus';
+import { findUpcomingSequel, needsAnimeMetadataRefresh, reconcileAnimeAiringState } from '../domain/airingStatus';
 import { reconcileEpisodes } from '../domain/episodeReconciler';
 import { UserTrackingRecord } from '../types/library';
+import { AppNotification } from '../types/schedule';
 import {
   isValidAnimeId,
   sanitizeIntRange,
@@ -140,9 +141,12 @@ export async function refreshStaleLibraryAnime(
 
   if (candidates.length > 0) {
     const aggregator = getProviderAggregator();
+    const userSettings = db.settings.get(userId);
+    const notifyFinished = userSettings.enableSeriesFinishedAlerts !== false;
     await Promise.all(
       candidates.map(async ({ item, decision }) => {
         try {
+          const previousStatus = item.anime?.status;
           const fresh = await Promise.race([
             aggregator.getById(item.animeId, decision.bypassCache),
             new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800))
@@ -154,6 +158,25 @@ export async function refreshStaleLibraryAnime(
             const storedEps = db.episodes.getByAnime(item.animeId);
             if (storedEps.length > 0) {
               db.episodes.upsertMany(item.animeId, reconcileEpisodes(reconciled, storedEps));
+            }
+            if (notifyFinished && previousStatus !== 'FINISHED' && reconciled.status === 'FINISHED') {
+              const epText = reconciled.episodesAnnounced
+                ? `All ${reconciled.episodesAnnounced} episodes`
+                : 'All episodes';
+              const sequel = findUpcomingSequel(reconciled);
+              const sequelNote = sequel ? ` Upcoming sequel announced: ${sequel.title}.` : '';
+              const notif: AppNotification = {
+                id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                userId,
+                animeId: reconciled.id,
+                animeTitle: reconciled.canonicalTitle,
+                type: 'SERIES_FINISHED',
+                title: `Finished Airing: ${reconciled.canonicalTitle}`,
+                message: `${epText} of ${reconciled.canonicalTitle} have finished airing. Find it in your Finished Airing filter.${sequelNote}`,
+                isRead: false,
+                createdAt: new Date().toISOString()
+              };
+              db.notifications.add(notif);
             }
             refreshedCount++;
           }

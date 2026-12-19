@@ -38,7 +38,8 @@ export type NotificationType =
   | 'SCHEDULE_CHANGE'
   | 'DELAY_ANNOUNCED'
   | 'COUNT_ANNOUNCED'
-  | 'STATUS_CHANGE';
+  | 'STATUS_CHANGE'
+  | 'SERIES_FINISHED';
 
 export interface AppNotification {
   id: string;

@@ -14,7 +14,7 @@ import { ImportExportModal } from '@/components/library/ImportExportModal';
 import { ShareLibraryModal } from '@/components/library/ShareLibraryModal';
 import { useSettings } from '@/components/providers/SettingsProvider';
 import { resolveDisplayTitle, resolveSubtitle } from '@/lib/domain/titleResolver';
-import { reconcileAnimeAiringState } from '@/lib/domain/airingStatus';
+import { findUpcomingSequel, reconcileAnimeAiringState, isAnimeCompletelyAired } from '@/lib/domain/airingStatus';
 import { matchesFuzzyAnimeFilter } from '@/lib/domain/searchMatcher';
 import {
   mergeAndHealLibrary,
@@ -35,14 +35,20 @@ import {
   Sparkles,
   Radio,
   Cloud,
-  LogIn
+  LogIn,
+  Archive,
+  CalendarPlus,
+  Check,
+  ArrowUpRight
 } from 'lucide-react';
 import clsx from 'clsx';
+
+type LibraryFilterTab = UserTrackingStatus | 'ALL' | 'FULLY_AIRED';
 
 export default function LibraryPage() {
   const { titleLanguage, authUser, shareId: contextShareId, openAuthModal } = useSettings();
   const [library, setLibrary] = useState<UserTrackingRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<UserTrackingStatus | 'ALL'>('ALL');
+  const [activeTab, setActiveTab] = useState<LibraryFilterTab>('ALL');
   const [searchFilter, setSearchFilter] = useState('');
   const [sortBy, setSortBy] = useState<'nextAiring' | 'title' | 'progress' | 'score'>('nextAiring');
   const [selectedRecord, setSelectedRecord] = useState<UserTrackingRecord | null>(null);
@@ -51,6 +57,7 @@ export default function LibraryPage() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [shareId, setShareId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
+  const [completedToast, setCompletedToast] = useState<UserTrackingRecord | null>(null);
 
   const fetchLibrary = useCallback(async () => {
     const localSnapshot = readClientLibrary();
@@ -93,6 +100,23 @@ export default function LibraryPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    const allowed: LibraryFilterTab[] = [
+      'ALL',
+      'WATCHING',
+      'FULLY_AIRED',
+      'COMPLETED',
+      'PLANNING',
+      'ON_HOLD',
+      'DROPPED'
+    ];
+    if (tabParam && allowed.includes(tabParam as LibraryFilterTab)) {
+      setActiveTab(tabParam as LibraryFilterTab);
+    }
+  }, []);
+
+  useEffect(() => {
     fetchLibrary();
   }, [fetchLibrary]);
 
@@ -110,13 +134,17 @@ export default function LibraryPage() {
     };
   }, [fetchLibrary]);
 
-  // Quick increment +1 episode
+  // Quick increment +1 episode (trusts PATCH response directly without full library re-fetch)
   const handleQuickIncrement = async (record: UserTrackingRecord, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
     const nextCount = record.episodesWatched + 1;
-    const optimistic = { ...record, episodesWatched: nextCount, updatedAt: new Date().toISOString() };
+    const optimistic: UserTrackingRecord = {
+      ...record,
+      episodesWatched: nextCount,
+      updatedAt: new Date().toISOString()
+    };
     upsertClientTrack(optimistic, record.anime);
     setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? optimistic : r)));
 
@@ -129,7 +157,19 @@ export default function LibraryPage() {
       if (res.ok) {
         const data = await res.json().catch(() => null);
         if (data?.record) {
-          upsertClientTrack(data.record, record.anime);
+          const updatedRec: UserTrackingRecord = {
+            ...data.record,
+            anime: data.record.anime || record.anime
+          };
+          upsertClientTrack(updatedRec, record.anime);
+          setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? updatedRec : r)));
+          if (record.status !== 'COMPLETED' && updatedRec.status === 'COMPLETED') {
+            setCompletedToast(updatedRec);
+            setTimeout(() => {
+              setCompletedToast((curr) => (curr?.animeId === updatedRec.animeId ? null : curr));
+            }, 6000);
+          }
+          return;
         }
       }
       fetchLibrary();
@@ -139,15 +179,71 @@ export default function LibraryPage() {
     }
   };
 
+  // One-click Mark Completed for finished-airing series
+  const handleMarkCompleted = async (record: UserTrackingRecord, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetEpisodes = record.anime?.episodesAnnounced
+      ? Math.max(record.episodesWatched, record.anime.episodesAnnounced)
+      : record.episodesWatched;
+    const nowIso = new Date().toISOString();
+    const optimistic: UserTrackingRecord = {
+      ...record,
+      status: 'COMPLETED',
+      episodesWatched: targetEpisodes,
+      completedAt: nowIso,
+      updatedAt: nowIso
+    };
+    upsertClientTrack(optimistic, record.anime);
+    setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? optimistic : r)));
+
+    try {
+      const res = await fetch(`/api/library/${encodeURIComponent(record.animeId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'COMPLETED',
+          episodesWatched: targetEpisodes
+        })
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.record) {
+          const updatedRec: UserTrackingRecord = {
+            ...data.record,
+            anime: data.record.anime || record.anime
+          };
+          upsertClientTrack(updatedRec, record.anime);
+          setLibrary((prev) => prev.map((r) => (r.animeId === record.animeId ? updatedRec : r)));
+          setCompletedToast(updatedRec);
+          setTimeout(() => {
+            setCompletedToast((curr) => (curr?.animeId === updatedRec.animeId ? null : curr));
+          }, 6000);
+          return;
+        }
+      }
+      fetchLibrary();
+    } catch (err) {
+      console.error('Failed to mark series completed:', err);
+      fetchLibrary();
+    }
+  };
+
   // Status metrics
   const totalTracked = library.length;
   const watchingCount = library.filter((r) => r.status === 'WATCHING').length;
+  const fullyAiredCount = library.filter((r) => isAnimeCompletelyAired(r.anime)).length;
   const completedCount = library.filter((r) => r.status === 'COMPLETED').length;
   const totalEpisodesWatched = library.reduce((acc, r) => acc + r.episodesWatched, 0);
 
   // Filtered & sorted
   const filtered = library.filter((r) => {
-    if (activeTab !== 'ALL' && r.status !== activeTab) return false;
+    if (activeTab === 'FULLY_AIRED') {
+      if (!isAnimeCompletelyAired(r.anime)) return false;
+    } else if (activeTab !== 'ALL' && r.status !== activeTab) {
+      return false;
+    }
     if (searchFilter.trim() && r.anime) {
       return matchesFuzzyAnimeFilter(r.anime, searchFilter);
     }
@@ -158,7 +254,8 @@ export default function LibraryPage() {
     if (sortBy === 'nextAiring') {
       const timeA = a.anime?.nextEpisode?.airingAtUnix || Number.MAX_SAFE_INTEGER;
       const timeB = b.anime?.nextEpisode?.airingAtUnix || Number.MAX_SAFE_INTEGER;
-      return timeA - timeB;
+      if (timeA !== timeB) return timeA - timeB;
+      return (b.updatedAt || '').localeCompare(a.updatedAt || '');
     }
     if (sortBy === 'title') {
       const titleA = a.anime ? resolveDisplayTitle(a.anime, titleLanguage) : '';
@@ -176,9 +273,10 @@ export default function LibraryPage() {
     return 0;
   });
 
-  const tabs: { label: string; value: UserTrackingStatus | 'ALL'; count: number }[] = [
+  const tabs: { label: string; value: LibraryFilterTab; count: number; accent?: 'emerald' }[] = [
     { label: 'All Series', value: 'ALL', count: totalTracked },
     { label: 'Watching', value: 'WATCHING', count: watchingCount },
+    { label: 'Finished Airing', value: 'FULLY_AIRED', count: fullyAiredCount, accent: 'emerald' },
     { label: 'Completed', value: 'COMPLETED', count: completedCount },
     { label: 'Planning', value: 'PLANNING', count: library.filter((r) => r.status === 'PLANNING').length },
     { label: 'On Hold', value: 'ON_HOLD', count: library.filter((r) => r.status === 'ON_HOLD').length },
@@ -202,7 +300,7 @@ export default function LibraryPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex items-center flex-wrap gap-2 self-start sm:self-auto">
           <button
             onClick={() => setIsShareModalOpen(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 hover:from-indigo-500 hover:via-cyan-500 hover:to-rose-400 text-white text-xs font-space font-semibold transition-colors cursor-pointer shadow-md shadow-indigo-600/20 active:scale-[0.98]"
@@ -210,6 +308,16 @@ export default function LibraryPage() {
             <Share2 className="w-4 h-4" />
             <span>Share Library</span>
           </button>
+
+          <a
+            href="/api/schedule/ics?trackedOnly=true"
+            download="nimepulse-tracked.ics"
+            title="Download tracked airing schedule as an .ics calendar file"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-200 hover:text-white text-xs font-space font-medium transition-colors shadow-sm"
+          >
+            <CalendarPlus className="w-4 h-4 text-emerald-400" />
+            <span>Calendar (.ics)</span>
+          </a>
 
           <button
             onClick={() => setIsBackupModalOpen(true)}
@@ -220,6 +328,49 @@ export default function LibraryPage() {
           </button>
         </div>
       </div>
+
+      {/* Auto-Complete / Mark Done Prompt Banner */}
+      {completedToast && (
+        <div
+          role="status"
+          className="p-3.5 rounded-2xl bg-emerald-950/50 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
+        >
+          <div className="flex items-center gap-2.5 text-xs font-space text-emerald-200 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="truncate">
+              Completed{' '}
+              <strong className="text-white">
+                {completedToast.anime
+                  ? resolveDisplayTitle(completedToast.anime, titleLanguage)
+                  : `Anime #${completedToast.animeId}`}
+              </strong>
+              . Want to leave a personal rating or note?
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRecord(completedToast);
+                setIsEditModalOpen(true);
+                setCompletedToast(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-space font-bold cursor-pointer transition-colors"
+            >
+              <Star className="w-3.5 h-3.5" />
+              <span>Rate Now</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompletedToast(null)}
+              aria-label="Dismiss prompt"
+              className="text-xs text-slate-400 hover:text-white px-2 py-1 rounded-lg cursor-pointer font-space"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Guest Progress Persistence Banner */}
       {!authUser && (
@@ -297,10 +448,15 @@ export default function LibraryPage() {
               className={clsx(
                 'px-3.5 py-2 rounded-xl text-xs font-space font-semibold whitespace-nowrap transition-colors duration-200 flex items-center gap-2 cursor-pointer border',
                 activeTab === tab.value
-                  ? 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 text-white border-transparent shadow-md shadow-indigo-600/30'
+                  ? tab.accent === 'emerald'
+                    ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white border-transparent shadow-md shadow-emerald-600/30'
+                    : 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-rose-500 text-white border-transparent shadow-md shadow-indigo-600/30'
+                  : tab.accent === 'emerald' && tab.count > 0
+                  ? 'bg-emerald-950/35 text-emerald-200 border-emerald-500/35 hover:bg-emerald-900/45 hover:text-white'
                   : 'bg-white/[0.03] text-slate-300 border-white/[0.08] hover:text-white hover:bg-white/[0.07]'
               )}
             >
+              {tab.value === 'FULLY_AIRED' && <Archive className="w-3.5 h-3.5 shrink-0" />}
               <span>{tab.label}</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/40 font-mono-numbers">
                 {tab.count}
@@ -355,9 +511,21 @@ export default function LibraryPage() {
             <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center mx-auto text-cyan-400">
               <Bookmark className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-space font-bold text-slate-100">No Tracked Anime in This Filter</h3>
+            <h3 className="text-lg font-space font-bold text-slate-100">
+              {activeTab === 'FULLY_AIRED'
+                ? 'No Completely Aired Series Yet'
+                : 'No Tracked Anime in This Filter'}
+            </h3>
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
-              Search for an anime using the top search bar (⌘K) or browse the Release Schedule to track series.
+              {activeTab === 'FULLY_AIRED' ? (
+                'Tracked shows are automatically grouped here once all of their episodes finish airing.'
+              ) : (
+                <>
+                  Search for an anime using the top search bar
+                  <span className="kbd-hint ml-1 text-[10px] font-mono-numbers text-cyan-300">(⌘K)</span> or
+                  browse the Release Schedule to track series.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -417,6 +585,7 @@ export default function LibraryPage() {
             }
             const displayTitle = resolveDisplayTitle(anime, titleLanguage);
             const subTitle = resolveSubtitle(anime, displayTitle, titleLanguage);
+            const upcomingSequel = anime.status === 'FINISHED' ? findUpcomingSequel(anime) : null;
 
             return (
               <div
@@ -447,15 +616,29 @@ export default function LibraryPage() {
                           'px-2 py-0.5 rounded-md text-[10px] font-space font-semibold flex items-center gap-1',
                           anime.status === 'RELEASING'
                             ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-500/45'
+                            : anime.status === 'FINISHED'
+                            ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/45'
                             : 'bg-white/[0.04] text-slate-300 border border-white/10'
                         )}
                       >
                         {anime.status === 'RELEASING' && (
                           <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
                         )}
-                        {anime.status}
+                        {anime.status === 'FINISHED' && (
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+                        )}
+                        {anime.status === 'FINISHED' ? 'FINISHED AIRING' : anime.status}
                       </span>
                       <CertaintyPill certainty={anime.episodeCountCertainty} />
+                      {upcomingSequel && (
+                        <Link
+                          href={`/anime/${upcomingSequel.id}?from=library`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-space font-semibold bg-amber-950/70 text-amber-200 border border-amber-500/45 hover:bg-amber-900/70 transition-colors"
+                        >
+                          <span>Sequel: {upcomingSequel.status === 'RELEASING' ? 'Airing' : 'Confirmed'}</span>
+                          <ArrowUpRight className="w-2.5 h-2.5 text-amber-400" />
+                        </Link>
+                      )}
                     </div>
 
                     <Link href={`/anime/${anime.id}?from=library`} className="block w-full min-w-0">
@@ -508,6 +691,19 @@ export default function LibraryPage() {
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                       <span>{record.userScore}</span>
                     </div>
+                  )}
+
+                  {/* One-click Mark Done for finished-airing shows not yet completed */}
+                  {anime.status === 'FINISHED' && record.status !== 'COMPLETED' && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleMarkCompleted(record, e)}
+                      title="Mark series as completed"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/45 hover:border-transparent text-xs font-space font-semibold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-sm whitespace-nowrap"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Mark Done</span>
+                    </button>
                   )}
 
                   {/* Quick +1 Episode Increment Button */}

@@ -186,7 +186,10 @@ export function AnimeCard({
         <div>
           <Link
             href={detailHref}
-            onClick={() => fromSource && saveOriginSource(fromSource)}
+            onClick={() => {
+              seedClientAnimePreview(anime.id, anime);
+              if (fromSource) saveOriginSource(fromSource);
+            }}
             className="block"
           >
             <TruncatedTitle
