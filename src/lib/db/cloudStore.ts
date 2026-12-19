@@ -1,5 +1,6 @@
 import { UserSettings, UserTrackingRecord } from '../types/library';
 import { AppNotification } from '../types/schedule';
+import { StoredPushSubscription } from '../push/webPush';
 
 export interface UserAccountRecord {
   userId: string;
@@ -17,6 +18,7 @@ export interface CloudUserBundle {
   settings?: UserSettings;
   notifications?: AppNotification[];
   searchHistory?: string[];
+  pushSubscriptions?: StoredPushSubscription[];
   shareId?: string;
   vaultKey?: string;
   updatedAt: string;

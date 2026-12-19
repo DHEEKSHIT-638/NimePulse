@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AppNotification } from '@/lib/types/schedule';
 import { Bell, CheckCheck, CheckCircle2, X, AlertTriangle, Calendar, Radio, BellRing, ShieldCheck, ArrowRight, Trash2 } from 'lucide-react';
+import { getPushSupportStatus, subscribeToBackgroundPush } from '@/lib/push/clientPush';
 import { useAccessibleModal } from '@/lib/hooks/useAccessibleModal';
 import clsx from 'clsx';
 
@@ -20,6 +21,10 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
   const [, setIsLoading] = useState(false);
   const [activeFilter, setActiveFilter] = useState<NotificationFilter>('ALL');
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
+  const [pushState, setPushState] = useState<{ serverEnabled: boolean; subscribed: boolean }>({
+    serverEnabled: false,
+    subscribed: false
+  });
   const [isInstalledApp, setIsInstalledApp] = useState(false);
   const drawerRef = useAccessibleModal(isOpen, onClose);
 
@@ -53,6 +58,9 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
 
     if (isOpen) {
       fetchNotifications();
+      void getPushSupportStatus().then((status) => {
+        setPushState({ serverEnabled: status.serverEnabled, subscribed: status.subscribed });
+      });
     }
   }, [isOpen]);
 
@@ -60,6 +68,12 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
     if (typeof window !== 'undefined' && 'Notification' in window) {
       const result = await Notification.requestPermission();
       setPermissionStatus(result);
+      if (result === 'granted') {
+        const ok = await subscribeToBackgroundPush();
+        if (ok) {
+          setPushState((prev) => ({ ...prev, subscribed: true }));
+        }
+      }
     }
   };
 
@@ -234,13 +248,29 @@ export function NotificationDrawer({ isOpen, onClose, onNotificationsChange }: N
         )}
 
         {permissionStatus === 'granted' && (
-          <div className="px-4 pt-3 flex items-center gap-1.5 text-[11px] font-space text-emerald-400">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>
-              {isInstalledApp
-                ? 'Notifications enabled for upcoming episodes'
-                : 'Web notifications enabled for upcoming episodes'}
-            </span>
+          <div className="px-4 pt-3 flex items-center justify-between gap-2 text-[11px] font-space text-emerald-400">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">
+                {pushState.subscribed
+                  ? 'Background push active (works when closed)'
+                  : isInstalledApp
+                  ? 'Notifications enabled for upcoming episodes'
+                  : 'Web notifications enabled for upcoming episodes'}
+              </span>
+            </div>
+            {pushState.serverEnabled && !pushState.subscribed && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await subscribeToBackgroundPush();
+                  if (ok) setPushState((prev) => ({ ...prev, subscribed: true }));
+                }}
+                className="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-[10px] font-semibold shrink-0 cursor-pointer"
+              >
+                Enable Push
+              </button>
+            )}
           </div>
         )}
 

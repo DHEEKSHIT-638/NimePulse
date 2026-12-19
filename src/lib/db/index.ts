@@ -10,6 +10,7 @@ import { isIncompleteEpisodeList } from '../domain/episodeReconciler';
 import { matchesFuzzyAnimeFilter } from '../domain/searchMatcher';
 import { dedupeHistoryList } from '../domain/searchHistory';
 import { isSafeIdentifier, isValidAnimeId, sanitizeJsonObject } from '../security/validators';
+import { StoredPushSubscription, isValidPushSubscription } from '../push/webPush';
 import {
   CloudUserBundle,
   UserAccountRecord,
@@ -34,6 +35,7 @@ export interface DatabaseSchema {
   users?: Record<string, UserAccountRecord>; // usernameLower -> UserAccountRecord
   userById?: Record<string, string>; // userId -> usernameLower
   searchHistory?: Record<string, string[]>; // userId -> recent search terms
+  pushSubscriptions?: Record<string, StoredPushSubscription[]>; // userId -> Web Push subscriptions
 }
 
 const DEFAULT_SETTINGS = (userId: string): UserSettings => ({
@@ -155,6 +157,7 @@ export class AnimeDatabase {
         if (!parsed.users) parsed.users = {};
         if (!parsed.userById) parsed.userById = {};
         if (!parsed.searchHistory) parsed.searchHistory = {};
+        if (!parsed.pushSubscriptions) parsed.pushSubscriptions = {};
         if (mutated) {
           this.data = parsed;
           this.persist();
@@ -492,6 +495,34 @@ export class AnimeDatabase {
     }
   };
 
+  // Web Push Subscriptions Repository (strictly capped per user)
+  public pushSubscriptions = {
+    list: (userId: string): StoredPushSubscription[] => {
+      if (!isSafeIdentifier(userId) || !this.data.pushSubscriptions) return [];
+      const list = Object.prototype.hasOwnProperty.call(this.data.pushSubscriptions, userId)
+        ? this.data.pushSubscriptions[userId]
+        : [];
+      return Array.isArray(list) ? list : [];
+    },
+    upsert: (userId: string, sub: StoredPushSubscription): boolean => {
+      if (!isSafeIdentifier(userId) || !isValidPushSubscription(sub)) return false;
+      if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
+      const current = this.pushSubscriptions.list(userId).filter((s) => s.endpoint !== sub.endpoint);
+      this.data.pushSubscriptions[userId] = [sub, ...current].slice(0, 5);
+      this.persist();
+      return true;
+    },
+    remove: (userId: string, endpoint: string): boolean => {
+      if (!isSafeIdentifier(userId) || !this.data.pushSubscriptions) return false;
+      const current = this.pushSubscriptions.list(userId);
+      const next = current.filter((s) => s.endpoint !== endpoint);
+      if (next.length === current.length) return false;
+      this.data.pushSubscriptions[userId] = next;
+      this.persist();
+      return true;
+    }
+  };
+
   // Search History Repository (persisted under account/session so history survives cookie clears)
   public history = {
     get: (userId: string): string[] => {
@@ -667,6 +698,12 @@ export class AnimeDatabase {
       if (!this.data.searchHistory) this.data.searchHistory = {};
       this.data.searchHistory[userId] = dedupeHistoryList(bundle.searchHistory);
     }
+    if (Array.isArray(bundle.pushSubscriptions)) {
+      if (!this.data.pushSubscriptions) this.data.pushSubscriptions = {};
+      this.data.pushSubscriptions[userId] = bundle.pushSubscriptions
+        .filter((s) => isValidPushSubscription(s))
+        .slice(0, 5);
+    }
     if (bundle.shareId && isSafeIdentifier(bundle.shareId)) {
       if (!this.data.shareKeys) this.data.shareKeys = {};
       if (!this.data.userShareKeys) this.data.userShareKeys = {};
@@ -711,6 +748,7 @@ export class AnimeDatabase {
         ? this.data.notifications[userId]
         : undefined,
       searchHistory: this.history.get(userId),
+      pushSubscriptions: this.pushSubscriptions.list(userId),
       shareId,
       vaultKey,
       updatedAt: new Date().toISOString()

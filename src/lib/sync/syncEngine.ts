@@ -1,6 +1,7 @@
 import { AnimeDatabase } from '../db';
 import { ProviderAggregator } from '../providers/aggregator';
 import { findUpcomingSequel, reconcileAnimeAiringState } from '../domain/airingStatus';
+import { isWebPushConfigured, sendWebPushNotification } from '../push/webPush';
 import { safeErrorMessage } from '../security/validators';
 import { AppNotification } from '../types/schedule';
 
@@ -222,7 +223,35 @@ export class SyncEngine {
         isRead: false,
         createdAt: new Date().toISOString()
       };
-      this.db.notifications.add(notif);
+      const created = this.db.notifications.add(notif);
+      if (created) {
+        void this.dispatchWebPush(u, notif.title, notif.message, '/library?tab=FULLY_AIRED', `fin-${animeId}`);
+      }
+    }
+  }
+
+  private async dispatchWebPush(
+    userId: string,
+    title: string,
+    body: string,
+    url: string,
+    tag: string
+  ): Promise<void> {
+    if (!isWebPushConfigured()) return;
+    const subs = this.db.pushSubscriptions.list(userId);
+    if (subs.length === 0) return;
+    let pruned = false;
+    await Promise.allSettled(
+      subs.map(async (sub) => {
+        const res = await sendWebPushNotification(sub, { title, body, url, tag });
+        if (res.gone) {
+          this.db.pushSubscriptions.remove(userId, sub.endpoint);
+          pruned = true;
+        }
+      })
+    );
+    if (pruned) {
+      void this.db.syncUserToCloud(userId);
     }
   }
 
@@ -246,7 +275,10 @@ export class SyncEngine {
           isRead: false,
           createdAt: new Date().toISOString()
         };
-        this.db.notifications.add(notif);
+        const created = this.db.notifications.add(notif);
+        if (created) {
+          void this.dispatchWebPush(u, notif.title, notif.message, `/anime/${animeId}`, `sched-${animeId}`);
+        }
       }
     }
   }

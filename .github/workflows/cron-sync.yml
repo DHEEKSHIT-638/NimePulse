@@ -1,0 +1,39 @@
+name: Scheduled NimePulse Sync
+
+# Free-tier alternative to Vercel Pro hourly crons.
+# Setup in GitHub Repo -> Settings -> Secrets and variables -> Actions:
+#   - APP_URL:     https://your-site.vercel.app (no trailing slash)
+#   - CRON_SECRET: same secret string configured in Vercel Environment Variables
+on:
+  schedule:
+    # Runs once every hour (unlimited on public repos, ~720 min/mo on private repos free tier)
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  trigger-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call /api/cron/sync
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Skipping sync: set APP_URL and CRON_SECRET repository secrets first."
+            exit 0
+          fi
+          TARGET="${APP_URL%/}/api/cron/sync"
+          HTTP_CODE=$(curl -sS -o /tmp/sync_resp.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            --max-time 30 \
+            "$TARGET")
+          echo "HTTP status: $HTTP_CODE"
+          cat /tmp/sync_resp.json
+          echo ""
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            exit 1
+          fi

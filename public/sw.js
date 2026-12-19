@@ -96,9 +96,16 @@ self.addEventListener('push', (event) => {
 
   if (event.data) {
     try {
-      data = event.data.json();
-    } catch (e) {
-      data.body = event.data.text();
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        data = {
+          title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.slice(0, 120) : data.title,
+          body: typeof parsed.body === 'string' ? parsed.body.slice(0, 300) : data.body,
+          url: typeof parsed.url === 'string' ? parsed.url : data.url
+        };
+      }
+    } catch {
+      data.body = String(event.data.text() || data.body).slice(0, 300);
     }
   }
 
